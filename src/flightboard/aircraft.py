@@ -84,6 +84,12 @@ TYPES: dict[str, tuple[str, str]] = {
     "B06": ("Bell 206", HELI), "B407": ("Bell 407", HELI), "B429": ("Bell 429", HELI),
     "S76": ("Sikorsky S-76", HELI), "A109": ("Leonardo AW109", HELI),
     "A139": ("Leonardo AW139", HELI), "H60": ("Sikorsky Black Hawk", HELI),
+    "H500": ("MD 500", HELI), "EXPL": ("MD 902 Explorer", HELI), "EC30": ("Airbus H130", HELI),
+    "AS65": ("Airbus H155 Dauphin", HELI), "EC55": ("Airbus H155", HELI),
+    "H160": ("Airbus H160", HELI), "EC20": ("Airbus H120", HELI), "AS55": ("Airbus AS355", HELI),
+    "B505": ("Bell 505", HELI), "B412": ("Bell 412", HELI), "B427": ("Bell 427", HELI),
+    "B06T": ("Bell 206L LongRanger", HELI), "A119": ("Leonardo AW119", HELI),
+    "A169": ("Leonardo AW169", HELI), "S70": ("Sikorsky S-70", HELI),
 }
 
 # ADS-B emitter category → shape, when the type code is unknown.

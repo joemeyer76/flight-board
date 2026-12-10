@@ -172,3 +172,191 @@ def parts(sp: Spec) -> list:
     out += [("body", "poly", body), ("fin", "poly", fin), ("wing", "poly", wing),
             ("pylon", "poly", pylon), ("engine", "rrect", eng, fan * 0.42)]
     return out
+
+
+# --- helicopters ------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class HSpec:
+    name: str
+    length_m: float        # fuselage length, nose to tail (rotors excluded)
+    rotor_m: float         # main rotor diameter
+    height_m: float        # ground to rotor head
+    cabin_m: float         # cabin depth
+    tail: str = "open"     # open | fenestron | notar
+    gear: str = "skids"    # skids | wheels
+    bubble: bool = False   # round bubble canopy (R22, R44, MD 500)
+    cabin: float = 0.46    # cabin length / fuselage length
+    hump_m: float = 0.5    # engine/transmission fairing above the cabin
+    twin: bool = False
+
+
+HELIS: dict[str, HSpec] = {
+    "R22": HSpec("Robinson R22", 6.3, 7.7, 2.7, 1.6, bubble=True, cabin=0.38, hump_m=0.25),
+    "R44": HSpec("Robinson R44", 8.9, 10.1, 3.3, 1.8, bubble=True, cabin=0.40, hump_m=0.3),
+    "R66": HSpec("Robinson R66", 9.1, 10.1, 3.5, 1.9, bubble=True, cabin=0.42, hump_m=0.45),
+    "H500": HSpec("MD 500", 7.0, 8.1, 2.6, 1.9, bubble=True, cabin=0.5, hump_m=0.2),
+    "EXPL": HSpec("MD 902 Explorer", 9.9, 10.3, 3.7, 2.0, tail="notar", cabin=0.5, twin=True),
+    "AS50": HSpec("Airbus H125", 10.9, 10.7, 3.3, 2.1, cabin=0.44),
+    "EC30": HSpec("Airbus H130", 10.7, 10.7, 3.6, 2.2, tail="fenestron", cabin=0.46),
+    "EC35": HSpec("Airbus H135", 10.2, 10.2, 3.5, 2.0, tail="fenestron", cabin=0.5, twin=True),
+    "EC45": HSpec("Airbus H145", 11.6, 11.0, 4.0, 2.3, tail="fenestron", cabin=0.52, twin=True,
+                  hump_m=0.7),
+    "AS65": HSpec("Airbus H155 / Dauphin", 12.0, 11.9, 4.0, 2.2, tail="fenestron",
+                  gear="wheels", cabin=0.5, twin=True),
+    "B06": HSpec("Bell 206 JetRanger", 9.5, 10.2, 2.9, 1.8, cabin=0.42),
+    "B505": HSpec("Bell 505", 9.6, 11.3, 3.2, 1.9, cabin=0.44),
+    "B407": HSpec("Bell 407", 10.6, 10.7, 3.6, 1.9, cabin=0.44),
+    "B429": HSpec("Bell 429", 11.0, 11.0, 4.0, 2.2, cabin=0.5, twin=True, hump_m=0.6),
+    "B412": HSpec("Bell 412", 12.9, 14.0, 4.6, 2.4, cabin=0.5, twin=True, hump_m=0.7),
+    "S76": HSpec("Sikorsky S-76", 13.2, 13.4, 4.4, 2.3, gear="wheels", cabin=0.52, twin=True),
+    "A109": HSpec("Leonardo AW109", 11.4, 11.0, 3.5, 2.0, gear="wheels", cabin=0.5, twin=True),
+    "A119": HSpec("Leonardo AW119", 11.1, 10.8, 3.6, 2.0, cabin=0.48),
+    "A139": HSpec("Leonardo AW139", 13.8, 13.8, 5.0, 2.5, gear="wheels", cabin=0.52, twin=True,
+                  hump_m=0.8),
+    "H60": HSpec("Sikorsky UH-60 Black Hawk", 15.3, 16.4, 5.1, 2.4, gear="wheels", cabin=0.48,
+                 twin=True, hump_m=0.9),
+}
+for _a, _b in (("EC30", "EC30"), ("AS55", "AS50"), ("EC20", "AS50"), ("B206", "B06"),
+               ("B06T", "B06"), ("S70", "H60"), ("UH60", "H60"), ("A169", "A109"),
+               ("EC55", "AS65"), ("H160", "AS65"), ("B427", "B429")):
+    HELIS.setdefault(_a, HELIS[_b])
+
+
+def heli_spec(code: str | None) -> HSpec | None:
+    return HELIS.get((code or "").upper())
+
+
+def heli_parts(sp: HSpec) -> list:
+    """heli_parts, scaled and shifted so the whole thing (rotor tips included) fits the frame."""
+    parts = _heli_parts(sp)
+    xs, ys = [], []
+    for _role, shape, *args in parts:
+        pts = args[0] if shape in ("poly", "line") else [args[0][:2], args[0][2:]]
+        xs += [p[0] for p in pts]
+        ys += [p[1] for p in pts]
+    x0, x1, y1 = min(xs), max(xs), max(ys)
+    f = min(1.0, 98 / (x1 - x0))
+    ox = (100 - (x1 - x0) * f) / 2
+
+    def T(p):
+        return (ox + (p[0] - x0) * f, 40.8 - (y1 - p[1]) * f)
+
+    out = []
+    for role, shape, *args in parts:
+        if shape in ("poly", "line"):
+            out.append((role, shape, [T(p) for p in args[0]], *args[1:]))
+        else:
+            a, b = T(args[0][:2]), T(args[0][2:])
+            rest = [v * f for v in args[1:]]
+            out.append((role, shape, (*a, *b), *rest))
+    return out
+
+
+def _heli_parts(sp: HSpec) -> list:
+    """Side view of a helicopter, nose right, ground at y=40, in the 100 x 42 frame."""
+    L, D = sp.length_m, sp.rotor_m
+    k = min(96 / max(L, D), 37 / sp.height_m)
+    span = L * k
+    x0 = (100 - span) / 2 - 1      # tail end
+    x1 = x0 + span                 # nose
+    ground = 40.5
+    lift = (0.55 if sp.gear == "skids" else 0.45) * k
+    yb = ground - lift             # cabin bottom
+    ch = sp.cabin_m * k
+    yt = yb - ch                   # cabin top
+    cl = sp.cabin * span
+    xc0 = x1 - cl                  # cabin back
+
+    out = []
+    # tail boom: tapered from the cabin back to the tail
+    th = 0.22 * k
+    ty = yt + ch * 0.28
+    boom = [(xc0 + cl * 0.08, yt + ch * 0.12), (x0 + span * 0.05, ty - th),
+            (x0 + span * 0.02, ty), (x0 + span * 0.05, ty + th),
+            (xc0 + cl * 0.08, yt + ch * (0.62 if not sp.bubble else 0.5))]
+    if sp.tail == "notar":   # fat boom with a thruster at the end
+        boom = [(xc0 + cl * 0.08, yt + ch * 0.1), (x0 + span * 0.04, ty - th * 1.8),
+                (x0 + span * 0.01, ty), (x0 + span * 0.04, ty + th * 1.8),
+                (xc0 + cl * 0.08, yt + ch * 0.6)]
+    out.append(("body", "poly", boom))
+
+    # cabin
+    if sp.bubble:
+        r = ch * 0.62
+        cab = [(xc0, yt + ch * 0.15), (x1 - r * 1.2, yt)]
+        cab += _bez((x1 - r * 1.2, yt), (x1 - r * 0.3, yt), (x1 + r * 0.1, yt + ch * 0.4),
+                    (x1, yt + ch * 0.7))[1:]
+        cab += _bez((x1, yt + ch * 0.7), (x1 - r * 0.1, yb), (x1 - r * 0.6, yb),
+                    (x1 - r * 1.1, yb))[1:]
+        cab += [(xc0 + cl * 0.1, yb), (xc0, yb - ch * 0.3)]
+    else:
+        nose = ch * 0.95
+        cab = [(xc0, yt + ch * 0.1), (xc0 + cl * 0.1, yt), (x1 - nose, yt)]
+        cab += _bez((x1 - nose, yt), (x1 - nose * 0.35, yt + ch * 0.02),
+                    (x1, yt + ch * 0.45), (x1, yt + ch * 0.68))[1:]
+        cab += _bez((x1, yt + ch * 0.68), (x1, yt + ch * 0.9), (x1 - nose * 0.3, yb),
+                    (x1 - nose * 0.7, yb))[1:]
+        cab += [(xc0 + cl * 0.12, yb), (xc0, yb - ch * 0.25)]
+    out.append(("body", "poly", cab))
+
+    # canopy / windows
+    if sp.bubble:
+        r = ch * 0.62
+        out.append(("canopy", "poly", [(x1 - cl * 0.62, yt + ch * 0.05), (x1 - r * 1.1, yt + ch * 0.03)] +
+                    _bez((x1 - r * 1.1, yt + ch * 0.03), (x1 - r * 0.3, yt + ch * 0.04),
+                         (x1 - ch * 0.02, yt + ch * 0.4), (x1 - ch * 0.05, yt + ch * 0.68))[1:] +
+                    [(x1 - cl * 0.35, yt + ch * 0.62), (x1 - cl * 0.62, yt + ch * 0.55)]))
+    else:
+        out.append(("canopy", "poly", [(x1 - ch * 1.05, yt + ch * 0.08), (x1 - ch * 0.45, yt + ch * 0.1),
+                                       (x1 - ch * 0.06, yt + ch * 0.55), (x1 - ch * 1.0, yt + ch * 0.55)]))
+        out.append(("canopy", "rrect", (xc0 + cl * 0.3, yt + ch * 0.12, x1 - ch * 1.15,
+                                        yt + ch * 0.5), ch * 0.08))
+
+    # engine / transmission fairing, mast and main rotor
+    hump = sp.hump_m * k
+    hx0, hx1 = xc0 + cl * 0.02, xc0 + cl * (0.62 if not sp.bubble else 0.45)
+    out.append(("body", "rrect", (hx0, yt - hump, hx1, yt + ch * 0.2), max(hump, 0.6) * 0.6))
+    xr = xc0 + cl * (0.38 if not sp.bubble else 0.28)
+    head = ground - sp.height_m * k
+    out.append(("gear", "rrect", (xr - 0.12 * k, head, xr + 0.12 * k, yt - hump + 0.3), 0.3))
+    out.append(("rotor", "ellipse", (xr - 0.35 * k, head - 0.22 * k, xr + 0.35 * k, head + 0.3 * k)))
+    out.append(("disc", "ellipse", (xr - D / 2 * k, head - 0.5 * k, xr + D / 2 * k, head + 0.5 * k)))
+    out.append(("rotor", "rrect", (xr - D / 2 * k, head - 0.07 * k, xr + D / 2 * k, head + 0.07 * k),
+                0.06 * k))
+
+    # tail: fin, stabilizer, tail rotor
+    fin_h = (1.3 if sp.tail != "fenestron" else 1.5) * k
+    fx = x0 + span * 0.02
+    if sp.tail == "fenestron":
+        out.append(("fin", "poly", [(fx - 0.2 * k, ty + th * 2.5), (fx + 1.6 * k, ty + th),
+                                    (fx + 1.2 * k, ty - fin_h), (fx + 0.3 * k, ty - fin_h * 1.05)]))
+        fr = 0.45 * k
+        out.append(("engine", "ellipse", (fx + 0.6 * k - fr, ty - fr * 0.6 - fr, fx + 0.6 * k + fr,
+                                          ty - fr * 0.6 + fr)))
+    else:
+        out.append(("fin", "poly", [(fx, ty), (fx + 0.9 * k, ty), (fx + 0.5 * k, ty - fin_h),
+                                    (fx - 0.1 * k, ty - fin_h * 1.05)]))
+        if sp.tail == "open":
+            tr = D * 0.085 * k
+            out.append(("disc", "ellipse", (fx + 0.3 * k - tr, ty - fin_h * 0.6 - tr,
+                                            fx + 0.3 * k + tr, ty - fin_h * 0.6 + tr)))
+            out.append(("prop", "rrect", (fx + 0.3 * k - 0.08 * k, ty - fin_h * 0.6 - tr,
+                                          fx + 0.3 * k + 0.08 * k, ty - fin_h * 0.6 + tr), 0.05 * k))
+    sx = x0 + span * 0.2
+    out.append(("tailplane", "rrect", (sx, ty - th * 0.4, sx + 1.3 * k, ty + th * 1.2), 0.15 * k))
+
+    # landing gear
+    if sp.gear == "skids":
+        sy = ground - 0.12 * k
+        a, b = xc0 + cl * 0.12, x1 - cl * 0.2
+        out += [("gear", "line", [(a, yb - 0.1), (a - 0.3 * k, sy)], 0.14 * k),
+                ("gear", "line", [(b, yb - 0.1), (b + 0.2 * k, sy)], 0.14 * k),
+                ("gear", "rrect", (a - 0.9 * k, sy - 0.07 * k, b + 0.8 * k, sy + 0.12 * k), 0.08 * k),
+                ("gear", "line", [(b + 0.75 * k, sy), (b + 1.15 * k, sy - 0.35 * k)], 0.14 * k)]
+    else:
+        wr = 0.33 * k
+        for wx in (xc0 + cl * 0.1, x1 - cl * 0.12):
+            out += [("gear", "line", [(wx, yb - 0.1), (wx, ground - wr)], 0.12 * k),
+                    ("gear", "ellipse", (wx - wr, ground - 2 * wr, wx + wr, ground))]
+    return out

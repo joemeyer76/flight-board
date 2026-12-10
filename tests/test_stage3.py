@@ -246,3 +246,16 @@ def test_rotation_off_stays_put(tmp_path):
     b.manual = None
     b.step()
     assert b.idle_idx == 1
+
+
+def test_helicopter_profiles():
+    from flightboard import art, profiles
+
+    for code in ("R22", "R44", "H500", "EC35", "EC45", "B407", "S76", "A139", "H60", "EXPL"):
+        sp = profiles.heli_spec(code)
+        assert sp
+        for role, shape, *args in profiles.heli_parts(sp):   # all inside the frame
+            pts = args[0] if shape in ("poly", "line") else [args[0][:2], args[0][2:]]
+            assert all(-0.5 <= x <= 100.5 and -2 <= y <= 42 for x, y in pts), (code, role)
+        for style in ("color", "blueprint"):
+            assert art.plane("heli", (1, 2, 3), 200, code, style).getbbox()

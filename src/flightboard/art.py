@@ -266,7 +266,10 @@ def plane(kind: str, livery: tuple, width: int, type_code: str | None = None,
     from .silhouette import PARTS, PARTS_SMOOTH
 
     sp = profiles.spec_for(type_code)
-    spec = (profiles.parts(sp) if sp else
+    hsp = profiles.heli_spec(type_code) if not sp else None
+    if hsp:
+        kind = "heli"
+    spec = (profiles.parts(sp) if sp else profiles.heli_parts(hsp) if hsp else
             PARTS_SMOOTH.get(kind) or PARTS.get(kind) or PARTS["narrow"])
     if style == "blueprint":
         return _blueprint(spec, width, kind, sp)
@@ -290,7 +293,10 @@ def plane(kind: str, livery: tuple, width: int, type_code: str | None = None,
                 d.ellipse([*P(a, b), *P(cc, e)], fill=255)
             elif shape == "rrect":
                 a, b, cc, e = args[0]
-                d.rounded_rectangle([*P(a, b), *P(cc, e)], radius=args[1] * s, fill=255)
+                a, cc = sorted((a, cc))
+                b, e = sorted((b, e))
+                d.rounded_rectangle([*P(a, b), *P(cc, e)], radius=min(args[1] * s, (e - b) * s / 2,
+                                                                      (cc - a) * s / 2), fill=255)
             elif shape == "line":
                 d.line([P(*p) for p in args[0]], fill=255, width=max(1, int(args[1] * s)))
         return m
@@ -339,6 +345,9 @@ def plane(kind: str, livery: tuple, width: int, type_code: str | None = None,
         idr.rectangle([ex1 - s * 1.4, 0, ex1, H], fill=255)
         _fill(c, ImageChops.multiply(eng, im), (46, 50, 58))
     _fill(c, mask_of({"prop"}), (70, 76, 86, 200))
+    disc = mask_of({"disc"})
+    if disc.getbbox():   # spinning rotors: a soft translucent blur
+        _fill(c, disc.filter(ImageFilter.GaussianBlur(s * 0.25)), (150, 160, 176, 70))
     return _finish(c, (width, max(1, H // SS)))
 
 
@@ -433,6 +442,10 @@ def _blueprint(spec, width: int, kind: str, sp) -> Image.Image:
         return (x * s, y * s + s)
 
     for role, shape, *args in spec:
+        if role == "disc":   # rotor disc: a faint outline
+            a, b, cc, e = args[0]
+            d.ellipse([*P(a, b), *P(cc, e)], outline=BP_LINE[:3] + (90,), width=max(1, lw // 2))
+            continue
         if shape == "poly":
             pts = [P(*p) for p in args[0]]
             d.line(pts + pts[:1], fill=BP_LINE, width=lw, joint="curve")
@@ -441,7 +454,11 @@ def _blueprint(spec, width: int, kind: str, sp) -> Image.Image:
             d.ellipse([*P(a, b), *P(cc, e)], outline=BP_LINE, width=lw)
         elif shape == "rrect":
             a, b, cc, e = args[0]
-            d.rounded_rectangle([*P(a, b), *P(cc, e)], radius=args[1] * s, outline=BP_LINE, width=lw)
+            a, cc = sorted((a, cc))
+            b, e = sorted((b, e))
+            d.rounded_rectangle([*P(a, b), *P(cc, e)], radius=min(args[1] * s, (e - b) * s / 2,
+                                                                  (cc - a) * s / 2),
+                                outline=BP_LINE, width=lw)
             if role == "engine":   # fan face and exhaust lines
                 d.line([P(cc - (e - b) * 0.18, b + 0.3), P(cc - (e - b) * 0.18, e - 0.3)],
                        fill=BP_LINE, width=max(1, lw // 2))
