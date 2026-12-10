@@ -32,6 +32,8 @@ OFFLINE_S = 120
 RETRY_S = 15 * 60                  # while in hotspot mode, try known networks again this often
 REBOOT_STAMP = Path("/var/lib/flightboard/wifi-reboot")
 REBOOT_GAP_S = 6 * 3600            # at most one Wi-Fi rescue reboot this often
+TIME_GRACE_S = 120                 # online this long with an unsynced clock → kick time sync
+TIME_KICK_GAP_S = 300              # at most one time-sync restart this often
 CRASH_SIGNS = ("firmware trap",)
 BERRYLAN_NAME = "Flights"          # AdvertiseName in nymea-networkmanager.conf (max 8 chars)
 
@@ -178,6 +180,20 @@ def rescue_chip() -> None:
     subprocess.run(["systemctl", "reboot"])
 
 
+def clock_synced() -> bool:
+    r = subprocess.run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+                       capture_output=True, text=True)
+    return r.stdout.strip() == "yes"
+
+
+def needs_time_kick(online_for: float | None, synced: bool, since_kick: float) -> bool:
+    """The Pi has no clock battery: it boots with last shutdown's time and relies on
+    systemd-timesyncd, which can get stuck if it started before Wi-Fi was up. Restart
+    it once the board has been online a while without a synced clock."""
+    return (not synced and online_for is not None and online_for >= TIME_GRACE_S
+            and since_kick >= TIME_KICK_GAP_S)
+
+
 def watch() -> None:
     """The fallback loop (flightboard-wifi)."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -186,6 +202,8 @@ def watch() -> None:
     FLAG.unlink(missing_ok=True)
     down_since: float | None = None
     hotspot_since: float | None = None
+    online_since: float | None = None      # for the clock check
+    last_kick = float("-inf")
     crashes = chip_crashes()
     while True:
         now = time.monotonic()
@@ -217,7 +235,18 @@ def watch() -> None:
                     hotspot_since = time.monotonic()
         elif online():
             down_since = hotspot_since = None
+            online_since = online_since if online_since is not None else now
+            try:
+                if needs_time_kick(now - online_since, clock_synced(), now - last_kick):
+                    log.warning("clock still not synced after %ds online; restarting time sync",
+                                now - online_since)
+                    subprocess.run(["systemctl", "restart", "systemd-timesyncd"],
+                                   capture_output=True)
+                    last_kick = now
+            except OSError as e:
+                log.warning("clock check failed: %s", e)
         else:
+            online_since = None
             down_since = down_since if down_since is not None else now
             if now - down_since >= OFFLINE_S:
                 try:

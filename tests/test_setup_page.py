@@ -38,3 +38,12 @@ def test_address_lookup_offline_gives_a_plain_message(board):
     board.setattr(settings, "geocode", offline)
     with pytest.raises(ValueError, match="needs the internet"):
         web.Handler._handle(None, "/location", {"address": "33602"})
+
+
+def test_time_sync_kick_rules():
+    k = wifi.needs_time_kick
+    assert not k(None, False, 9999)          # offline: nothing to sync with
+    assert not k(60, False, 9999)            # just came online: give it a moment
+    assert k(150, False, 9999)               # online a while, still unsynced: kick
+    assert not k(150, True, 9999)            # synced: leave it alone
+    assert not k(900, False, 100)            # kicked recently: wait
