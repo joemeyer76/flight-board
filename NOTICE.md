@@ -4,6 +4,10 @@
 
 Everything in this repository (code, documentation, the user manual and the illustrated aircraft pack in `src/flightboard/data/aircraft`) is released under the MIT License; see [LICENSE](LICENSE).
 
+## The aircraft illustrations
+
+The pictures in `src/flightboard/data/aircraft` were created by the project's author with an AI image tool (ChatGPT) in December 2026. They're shared under the same MIT terms as everything else. In some places, including the US, purely AI-generated images may not be protected by copyright, so they may be free to use regardless; the MIT License makes that explicit either way.
+
 ## Trademarks
 
 Airline names, logos and liveries that appear in the aircraft illustrations, the airline color bands and the manual belong to their respective owners. They're used only to identify which airline a plane belongs to. This project isn't affiliated with, sponsored by or endorsed by any airline or aircraft manufacturer, and the MIT License doesn't grant any rights to those trademarks. If you redistribute or sell anything built from this project, check that your use of them is appropriate where you live.
