@@ -128,7 +128,9 @@ def test_touch_classify():
     assert classify(3000, 2000, 500, 2100, 4096) == "left"
     assert classify(500, 2000, 3000, 1900, 4096) == "right"
     assert classify(2000, 2000, 2010, 2005, 4096) == "tap"
-    assert classify(2000, 500, 2100, 3500, 4096) is None   # vertical drag
+    assert classify(2000, 500, 2100, 3500, 4096) == "down"   # vertical swipe
+    assert classify(2000, 3500, 2100, 500, 4096) == "up"
+    assert classify(2000, 2000, 2400, 2500, 4096) is None    # short diagonal
 
 
 def test_home_returns_to_first_screen(tmp_path):

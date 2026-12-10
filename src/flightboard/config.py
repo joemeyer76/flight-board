@@ -52,6 +52,7 @@ class DisplayConfig:
     quiet_screen: str = ""         # "clock" shows a clock in quiet hours; "" leaves it still
     plane_style: str = "color"     # LCD plane pictures: "color" or "blueprint"
     touch: bool = True             # read swipes from a touchscreen if one is plugged in
+    history: int = 10              # swipe up/down browses this many recent planes
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,7 @@ def load(path: Path) -> Config:
             quiet_screen=str(disp.get("quiet_screen", DisplayConfig.quiet_screen)),
             plane_style=str(disp.get("plane_style", DisplayConfig.plane_style)),
             touch=bool(disp.get("touch", DisplayConfig.touch)),
+            history=max(1, int(disp.get("history", DisplayConfig.history))),
         ),
         quiet_hours=QuietHours(
             start=_parse_time(qh.get("start", "23:00")),

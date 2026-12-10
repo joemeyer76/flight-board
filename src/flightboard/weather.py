@@ -28,6 +28,8 @@ class Hour:
     temp: int
     rain: int        # chance of precipitation, %
     sky: str         # sun | moon | partly | partly_night | cloud | rain | storm | fog | snow
+    wind_mph: int | None = None
+    wind_dir: str = ""
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,12 @@ def _get(url: str, timeout: float = 15) -> dict:
         return json.load(r)
 
 
+def _mph(p: dict) -> int | None:
+    """NWS windSpeed: "10 mph" or "5 to 10 mph" → the higher number."""
+    nums = [int(x) for x in str(p.get("windSpeed") or "").split() if x.isdigit()]
+    return max(nums) if nums else None
+
+
 def _pop(p: dict) -> int:
     return int((p.get("probabilityOfPrecipitation") or {}).get("value") or 0)
 
@@ -91,7 +99,8 @@ def parse(point: dict, daily: dict, hourly: dict) -> Weather:
     hp = hourly["properties"]["periods"]
     now = hp[0]
     hours = [Hour(datetime.fromisoformat(p["startTime"]), int(p["temperature"]), _pop(p),
-                  sky_kind(p["shortForecast"], p.get("isDaytime", True)))
+                  sky_kind(p["shortForecast"], p.get("isDaytime", True)), _mph(p),
+                  p.get("windDirection") or "")
              for p in hp[:24]]
 
     days: list[Day] = []

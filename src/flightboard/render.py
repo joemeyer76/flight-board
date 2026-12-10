@@ -392,7 +392,8 @@ def _stats(f: Flight) -> list[tuple[str, str]]:
     return [(k, v) for k, v in rows if v]
 
 
-def _specs(d, panel: Panel, f: Flight, u: float, box, columns: bool) -> None:
+def _specs(d, panel: Panel, f: Flight, u: float, box, columns: bool,
+           rows: list[tuple[str, str]] | None = None) -> None:
     """Yellow panel: the aircraft's name big, then altitude / speed / distance."""
     x0, y0, x1, y1 = box
     pad = 24 * u
@@ -405,7 +406,7 @@ def _specs(d, panel: Panel, f: Flight, u: float, box, columns: bool) -> None:
     ink = LOOK.accent_fg if (LOOK and panel.full_color) else BLACK
     w = x1 - x0 - 2 * pad
     name = f.aircraft_name or f.aircraft_type or "Unknown aircraft"
-    stats = _stats(f)
+    stats = rows if rows is not None else _stats(f)
 
     if columns:  # short, wide panel: name on top, stats side by side
         _text(d, (x0 + pad, y0 + pad), name, _fit(d, name, w, 48 * u, 22 * u, bold=True),
@@ -432,7 +433,19 @@ def _specs(d, panel: Panel, f: Flight, u: float, box, columns: bool) -> None:
                   ink, "ls", bold=True)
 
 
-def render_flight(panel: Panel, f: Flight, now: datetime | None = None) -> Image.Image:
+def render_flight(panel: Panel, f: Flight, now: datetime | None = None,
+                  seen_at: datetime | None = None,
+                  page: tuple[int, int] | None = None) -> Image.Image:
+    """The plane card. With seen_at it's a plane from earlier (swipe-up history): the
+    spec panel shows when it passed and where it is in the list instead of live data."""
+    rows = None
+    now_day = lambda n: (n or datetime.now()).date()   # noqa: E731
+    if seen_at is not None:
+        rows = [("ALTITUDE", f"{f.altitude_ft:,} ft" if f.altitude_ft is not None else "--"),
+                ("SEEN AT", _clock(seen_at) if seen_at.date() == now_day(now)
+                 else f"{seen_at:%a} {_clock(seen_at)}"),
+                ("EARLIER", f"{page[0]} of {page[1]}" if page else "")]
+        rows = [(k, v) for k, v in rows if v]
     img, d, u = _canvas(panel)
     W, H = panel.width, panel.height
     pad = 24 * u
@@ -445,15 +458,19 @@ def render_flight(panel: Panel, f: Flight, now: datetime | None = None) -> Image
         # Wide: route on the left, a yellow spec column on the right.
         cx0 = W * 0.60
         _route(d, panel, f, u, (pad, top, cx0 - pad, H - 30 * u))
-        _specs(d, panel, f, u, (cx0, top, W, H), columns=False)
+        _specs(d, panel, f, u, (cx0, top, W, H), columns=False, rows=rows)
         _text(d, (pad, H - pad / 2), _clock(now), _font(26 * u), BLACK, "lb")
         return img
 
     # Standard: route across the middle, spec panel along the bottom.
     spec_h = 172 * u
     _route(d, panel, f, u, (pad, top, W - pad, H - spec_h))
-    _specs(d, panel, f, u, (0, H - spec_h, W, H), columns=True)
-    _text(d, (W - pad, H - spec_h - 8 * u), _clock(now), _font(26 * u), BLACK, "rb")
+    _specs(d, panel, f, u, (0, H - spec_h, W, H), columns=True, rows=rows)
+    if seen_at is not None:
+        hint = "Swipe up for older · down for newer"
+        _text(d, (W - pad, H - spec_h - 8 * u), hint, _font(20 * u), (110, 118, 132), "rb")
+    else:
+        _text(d, (W - pad, H - spec_h - 8 * u), _clock(now), _font(26 * u), BLACK, "rb")
     return img
 
 

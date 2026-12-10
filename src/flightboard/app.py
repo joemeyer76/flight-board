@@ -70,6 +70,9 @@ class Board:
         self.idle_idx = 0
         self.rotated_at = self.started
         self.manual: tuple[str, float] | None = None   # (screen, until)
+        self.hist: list = []        # swipe-up history: recent planes, newest first
+        self.detail: tuple[str, int] | None = None   # (idle screen, detail view 1..n)
+        self.hist_idx = 0
         self.radar = None          # animated sky map (LCD only), made on first use
         self.animated = cfg.display.backend == "lcd"
         self.forecast = None
@@ -115,9 +118,74 @@ class Board:
             self.idle_idx = screens.index(names[i])   # rotation off: the swipe sticks
         log.info("swipe %s → %s", direction, names[i])
 
+    def _current(self) -> str | None:
+        if self.manual:
+            return self.manual[0]
+        return self.screen[0] if self.screen else None
+
+    def browse(self, direction: str) -> None:
+        """Swipe up/down. On a screen with detail views (weather, sun) it steps through
+        them; anywhere else it steps through recent planes, and back to live."""
+        from .details import VIEWS
+
+        cur = self._current()
+        if cur in VIEWS:
+            idx = self.detail[1] if self.detail and self.detail[0] == cur else 0
+            if direction == "up":
+                idx = min(idx + 1, len(VIEWS[cur]))
+            elif idx == 0:
+                return
+            else:
+                idx -= 1
+            self.detail = (cur, idx) if idx else None
+            self.manual = (cur, self.clock() + MANUAL_S)
+            log.info("swipe %s → %s view %d", direction, cur, idx)
+            return
+        in_hist = bool(self.manual and self.manual[0] == "history")
+        if direction == "up":
+            if in_hist:
+                self.hist_idx = min(self.hist_idx + 1, len(self.hist) - 1)
+            else:
+                live = self.cand.ac.hex if self.cand is not None else None
+                try:
+                    rows = self.stats.recent(self.cfg.display.history + 1)
+                except Exception:
+                    log.exception("couldn't read history")
+                    rows = []
+                # Skip the plane already on screen; keep the configured number of planes.
+                self.hist = [s for s in rows if not (live and s.hex == live)]
+                self.hist = self.hist[:self.cfg.display.history]
+                if not self.hist:
+                    log.info("swipe up: no planes logged yet")
+                    return
+                self.hist_idx = 0
+        else:
+            if not in_hist:
+                return
+            if self.hist_idx == 0:      # past the newest: back to live
+                self.home()
+                log.info("swipe down → live")
+                return
+            self.hist_idx -= 1
+        self.manual = ("history", self.clock() + MANUAL_S)
+        log.info("swipe %s → history %d of %d", direction, self.hist_idx + 1, len(self.hist))
+
+    def _history_card(self, when: datetime):
+        from .aircraft import describe
+
+        s = self.hist[self.hist_idx]
+        name, kind = describe(s.aircraft_type)
+        f = Flight(hex=s.hex or "", callsign=s.callsign, airline=s.airline, origin=s.origin,
+                   destination=s.destination, aircraft_type=s.aircraft_type,
+                   aircraft_name=name, kind=kind, altitude_ft=s.altitude_ft)
+        return f, render_flight(self.display.panel, f, when, seen_at=datetime.fromtimestamp(s.t),
+                                page=(self.hist_idx + 1, len(self.hist)))
+
     def home(self) -> None:
         """Back to the flight tracker: the plane overhead, or the first screen, and redraw now."""
         self.manual = None
+        self.hist = []
+        self.detail = None
         self.idle_idx = 0
         self.rotated_at = self.clock()
         self.screen = None
@@ -137,6 +205,15 @@ class Board:
         from . import render as r
 
         panel, loc, disp = self.display.panel, self.cfg.location, self.cfg.display
+        if self.detail and self.detail[0] == name:          # a detail view (swipe up)
+            from . import details
+            view = details.VIEWS[name][self.detail[1] - 1]
+            w = self.forecast.get() if name == "weather" and self.forecast else None
+            if name == "weather" and w is None:
+                return None
+            tick = when.strftime("%H:%M")
+            return ((name, "detail", view, tick),
+                    lambda: details.render(name, view, panel, when, w, loc.lat, loc.lon))
         if name == "offline":
             last = datetime.fromtimestamp(self.last_ok) if self.last_ok else None
             return ("offline",), lambda: render_offline(panel, last, when)
@@ -324,9 +401,17 @@ class Board:
         # A swipe picked a screen: show it (straight away) until MANUAL_S runs out.
         if self.manual and now >= self.manual[1]:
             self.manual = None
+            self.detail = None
             self.rotated_at = now
         if self.manual:
             name = self.manual[0]
+            if name == "history" and self.hist:
+                key = ("history", self.hist_idx, len(self.hist))
+                if self.screen != key:
+                    f, img = self._history_card(when)
+                    self._draw(key, img, now)
+                    return f
+                return None
             if name == "flight" and cand is not None:
                 f = self.flights[cand.ac.hex][0]
                 if self.screen != ("flight", cand.ac.hex):
@@ -415,7 +500,14 @@ class Board:
                 if g in ("left", "right"):
                     if self.menu_open:
                         continue
+                    self.hist = []
+                    self.detail = None
                     self.swipe(g)
+                    break
+                if g in ("up", "down"):
+                    if self.menu_open:
+                        continue
+                    self.browse(g)
                     break
                 if isinstance(g, tuple) and g[0] == "tap":
                     from .render import GEAR_ZONE, HOME_ZONE

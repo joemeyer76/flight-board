@@ -25,6 +25,7 @@ class Seen:
     destination: str | None
     aircraft_type: str | None
     altitude_ft: int | None
+    hex: str | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,13 @@ class Stats:
             log.warning("stats write failed: %s", e)
             return False
         return True
+
+    def recent(self, limit: int) -> list[Seen]:
+        """The last `limit` planes logged, newest first (any day)."""
+        rows = self.db.execute(
+            "SELECT t, callsign, airline, origin, destination, aircraft_type, altitude_ft, hex "
+            "FROM seen ORDER BY t DESC LIMIT ?", (max(0, limit),)).fetchall()
+        return [Seen(*r) for r in rows]
 
     def today(self, now: datetime) -> Summary:
         start = now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()

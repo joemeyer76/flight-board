@@ -1,7 +1,7 @@
 """Swipes from a USB touchscreen, read straight from Linux input events (no extra libs).
 
 A background thread finds the first device that reports absolute X, follows each
-touch, and puts "left", "right" or "tap" on a queue when the finger lifts.
+touch, and puts "left", "right", "up", "down" or "tap" on a queue when the finger lifts.
 """
 
 from __future__ import annotations
@@ -45,10 +45,14 @@ def find_device() -> str | None:
     return None
 
 
-def classify(x0: float, y0: float, x1: float, y1: float, width: float) -> str | None:
+def classify(x0: float, y0: float, x1: float, y1: float, width: float,
+             height: float | None = None) -> str | None:
     dx, dy = x1 - x0, y1 - y0
+    height = height or width
     if abs(dx) >= width * SWIPE_FRACTION and abs(dx) > abs(dy) * 1.5:
         return "left" if dx < 0 else "right"
+    if abs(dy) >= height * SWIPE_FRACTION * 1.5 and abs(dy) > abs(dx) * 1.5:
+        return "up" if dy < 0 else "down"      # screen y grows downward
     if abs(dx) < width * 0.03 and abs(dy) < width * 0.03:
         return "tap"
     return None
@@ -107,7 +111,7 @@ class Touch:
                     elif not pressed and down:
                         down = False
                         if start:
-                            g = classify(*start, x, y, width)
+                            g = classify(*start, x, y, width, height)
                             if g == "tap":
                                 self.events.put(("tap", x / width, y / height))
                             elif g:
