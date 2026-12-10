@@ -227,6 +227,7 @@ class RadarView:
         wedge = self._sweep(step).resize((D, D), Image.Resampling.BILINEAR)
         img.paste(wedge, (round(cx - R), round(cy - R)), wedge)
         d = ImageDraw.Draw(img)
+        labels = []                               # placed after the planes, nearest first
         for dist, brg, a in reversed(self.planes):
             lon, lat = self._pos(a, t)
             px, py = self.proj(lon, lat)
@@ -248,6 +249,27 @@ class RadarView:
                 rr = 17 * u
                 d.ellipse([px - rr, py - rr, px + rr, py + rr], outline=SWEEP, width=max(1, round(2 * u)))
             if a.callsign and (dist < self.range_mi * 0.7 or big):
-                d.text((px + 11 * u, py + 6 * u), a.callsign.strip(), font=r._font(14 * u, big),
-                       fill=tuple(int(c * glow) for c in TEXT))
+                labels.append((not big, dist, px, py, a.callsign.strip(), big,
+                               tuple(int(c * glow) for c in TEXT)))
+        self._labels(d, labels)
         return img
+
+    def _labels(self, d, labels) -> None:
+        """Callsigns beside their planes. A dark outline in the scope's color keeps them
+        readable over town names and roads; if a label would overlap one already placed,
+        try the plane's other three sides, else leave it off this frame (the plane is
+        still in the list). The highlighted plane, then the nearest, go first."""
+        u = self.u
+        sw = max(2, round(2.5 * u))
+        placed: list[tuple[float, float, float, float]] = []
+        for _, _, px, py, text, big, fill in sorted(labels, key=lambda x: (x[0], x[1])):
+            font = r._font(14 * u, big)
+            for dx, dy, anchor in ((11, 6, "la"), (11, -6, "ld"), (-11, 6, "ra"), (-11, -6, "rd")):
+                pos = (px + dx * u, py + dy * u)
+                box = d.textbbox(pos, text, font=font, anchor=anchor, stroke_width=sw)
+                if all(box[2] < b[0] or box[0] > b[2] or box[3] < b[1] or box[1] > b[3]
+                       for b in placed):
+                    d.text(pos, text, font=font, fill=fill, anchor=anchor, stroke_width=sw,
+                           stroke_fill=BG)
+                    placed.append(box)
+                    break
