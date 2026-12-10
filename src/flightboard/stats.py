@@ -38,8 +38,8 @@ class Summary:
 SAMPLE_SUMMARY = Summary(
     count=37,
     recent=[
-        Seen(1733080000, "AAY2670", "Allegiant Air", "TOL", "PIE", "A320", 1850),
-        Seen(1733079000, "SWA1422", "Southwest Airlines", "BWI", "TPA", "B38M", 6200),
+        Seen(1733080000, "SWA1422", "Southwest Airlines", "BWI", "TPA", "B38M", 6200),
+        Seen(1733079000, "AAY2670", "Allegiant Air", "TOL", "PIE", "A320", 1850),
         Seen(1733078000, "N512JX", None, None, None, "C172", 2500),
         Seen(1733077000, "DAL1187", "Delta Air Lines", "ATL", "SRQ", "A321", 9400),
         Seen(1733076000, "JBU1031", "JetBlue Airways", "TPA", "BOS", "A320", 11800),

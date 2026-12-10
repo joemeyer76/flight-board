@@ -92,7 +92,7 @@ Use my own colors</label>
 <button>Save appearance</button></form></section>"""
 
 
-SCREEN_NAMES = (("summary", "Today's planes"), ("weather", "Weather"), ("skymap", "Sky map"),
+SCREEN_NAMES = (("summary", "Clear Skies"), ("weather", "Weather"), ("skymap", "Sky map"),
                 ("sun", "Sun & Moon"), ("markets", "Markets"), ("clock", "Clock"))
 
 

@@ -8,14 +8,14 @@ It decodes ADS-B radio signals with its own antenna, so there's **no subscriptio
 
 | | | |
 |---|---|---|
-| ![Today's planes](docs/manual/img/summary.png) | ![Weather](docs/manual/img/weather.png) | ![Sky map](docs/manual/img/skymap.png) |
+| ![Clear Skies](docs/manual/img/summary.png) | ![Weather](docs/manual/img/weather.png) | ![Sky map](docs/manual/img/skymap.png) |
 | ![Sun and moon](docs/manual/img/sun.png) | ![Markets](docs/manual/img/markets.png) | ![Midnight theme, dark](docs/manual/img/dark.png) |
 
 ## Features
 
 - **The plane overhead**, picked from everything your receiver hears within a few miles, with a short hold so it doesn't flicker between planes.
 - **An illustrated aircraft pack of 147 pictures:** airliners in their airlines' paint, plus business jets, light aircraft, helicopters and military types. Special paints are matched by tail number. Anything without a picture gets a generated side view drawn to the right proportions.
-- **Idle screens:** today's count and recent planes, a 5-day weather forecast (US National Weather Service), an animated radar-style sky map over an offline US map, sun and moon, a big clock, and stock and crypto prices.
+- **Idle screens:** Clear Skies (the last plane overhead, big, with today's count), a 5-day weather forecast (US National Weather Service), a smooth 20 fps radar-style sky map over an offline US map, sun and moon, a big clock, and stock and crypto prices.
 - **Touch:** swipe between screens; tap ⌂ to go back to the plane; tap ⚙ to change the theme.
 - **Six themes** (Classic, Airport board, Midnight, Drafting table, Sunset, High contrast), each with light, dark or auto (dark after sunset), plus font and plane-style choices.
 - **Gift-friendly setup:** a phone-friendly settings page at `http://flighttracker.local`. If the board can't find Wi-Fi it opens its own setup network with a QR code, and it can also take Wi-Fi details over Bluetooth with the free BerryLan app.

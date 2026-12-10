@@ -4,7 +4,8 @@ A dark US base map cropped to a circle around home, a green sweep going round, a
 every plane in range moving smoothly between receiver updates (dead reckoning from its
 speed and track). Planes glow brightest just after the sweep passes, then fade, like a
 radar scope. The static parts are drawn once per data update; each frame only adds the
-sweep and the planes, so it runs at several frames a second on a Pi 4.
+sweep (pre-rotated, one 2° step per frame) and the planes (anti-aliased, at sub-pixel
+positions), so it runs at a steady 20 frames a second on a Pi 4.
 """
 
 from __future__ import annotations
@@ -24,7 +25,11 @@ RING_TEXT = (60, 170, 115)
 SWEEP = (57, 255, 136)
 TEXT = (226, 236, 232)
 DIM = (130, 150, 142)
-SWEEP_S = 10.0           # one turn of the sweep
+FRAME_S = 0.05           # the app draws a frame every 50 ms (20 fps)
+SWEEP_STEP = 2.0         # degrees the sweep turns per frame: even, stutter-free motion
+SWEEP_S = 360 / SWEEP_STEP * FRAME_S   # one turn of the sweep (9 s)
+BLEND_S = 2.0            # after new receiver data, slide planes to it over this long
+SPRITE_SS = 4            # supersampling for planes, so they glide at sub-pixel positions
 TRAIL_DEG = 70           # length of the fading tail behind the sweep line
 KT_TO_MPS = 1.15078 / 3600  # knots → miles per second
 
@@ -57,6 +62,8 @@ class RadarView:
         self.t0 = 0.0
         self.highlight: str | None = None
         self.trails: dict[str, list[tuple[float, float]]] = {}
+        self.offsets: dict[str, tuple[float, float]] = {}   # blend from old to new positions
+        self._sweeps: dict[int, Image.Image] = {}            # pre-rotated sweep, per step
 
     # -- static layer (redrawn when the data changes) --
     def update(self, aircraft, t: float, highlight: str | None = None,
@@ -71,6 +78,15 @@ class RadarView:
             if dist <= self.range_mi * 1.15:
                 planes.append((dist, bearing_deg(self.lat, self.lon, a.lat, a.lon), a))
         planes.sort(key=lambda p: p[0])
+        # Where each plane is drawn right now, so it can slide to its new position
+        # instead of jumping when dead reckoning and the new report disagree.
+        before = {a.hex: self._pos(a, t) for _, _, a in self.planes}
+        self.offsets = {}
+        for _, _, a in planes:
+            if a.hex in before:
+                dlon, dlat = before[a.hex][0] - a.lon, before[a.hex][1] - a.lat
+                if abs(dlat) < 0.03 and abs(dlon) < 0.03:      # about 2 mi: else just move
+                    self.offsets[a.hex] = (dlon, dlat)
         self.planes, self.t0, self.highlight = planes, t, highlight
         for _, _, a in planes:                     # remember where each plane has been
             tr = self.trails.setdefault(a.hex, [])
@@ -157,26 +173,62 @@ class RadarView:
         return (max(0, int(cx - R - 20 * self.u)), max(0, int(cy - R - 4)),
                 min(self.panel.width, int(cx + R + 4)), min(self.panel.height, int(cy + R + 4)))
 
+    def _pos(self, a, t: float) -> tuple[float, float]:
+        """(lon, lat) where plane a is drawn at time t: dead reckoning plus any blend."""
+        dt = max(0.0, t - self.t0)
+        lon, lat = a.lon, a.lat
+        if a.speed_kt and a.track_deg is not None and dt < 60:   # dead reckoning
+            step = a.speed_kt * KT_TO_MPS * dt
+            tr = math.radians(a.track_deg)
+            lat += step * math.cos(tr) / usmap.MI_PER_DEG_LAT
+            lon += step * math.sin(tr) / (usmap.MI_PER_DEG_LAT * math.cos(math.radians(lat)))
+        off = self.offsets.get(a.hex)
+        if off and dt < BLEND_S:
+            k = 1 - dt / BLEND_S
+            k = k * k * (3 - 2 * k)                  # ease out
+            lon, lat = lon + off[0] * k, lat + off[1] * k
+        return lon, lat
+
+    def _sweep(self, step: int) -> Image.Image:
+        """The sweep rotated to `step` (in SWEEP_STEP degrees), at half size; cached."""
+        img = self._sweeps.get(step)
+        if img is None:
+            img = self._sweep_half.rotate(-step * SWEEP_STEP, resample=Image.Resampling.BICUBIC)
+            self._sweeps[step] = img
+        return img
+
+    def _sprite(self, px: float, py: float, trk_deg: float, sz: float, col) -> None:
+        """Paste an anti-aliased plane arrow centered at a sub-pixel position."""
+        S = SPRITE_SS
+        half = math.ceil(sz) + 2
+        ox, oy = math.floor(px) - half, math.floor(py) - half
+        fx, fy = px - ox, py - oy                     # center inside the patch, fractional
+        n = 2 * half + 1
+        m = Image.new("L", (n * S, n * S), 0)
+        trk = math.radians(trk_deg)
+        pts = []
+        for frac, ang in ((1.0, 0.0), (0.65, 2.45), (0.25, math.pi), (0.65, -2.45)):
+            pts.append(((fx + sz * frac * math.sin(trk + ang)) * S,
+                        (fy - sz * frac * math.cos(trk + ang)) * S))
+        ImageDraw.Draw(m).polygon(pts, fill=255)
+        m = m.resize((n, n), Image.Resampling.BOX)
+        self._frame_img.paste(Image.new("RGB", (n, n), col), (ox, oy), m)
+
     def frame(self, t: float) -> Image.Image:
         """The full screen at time t (seconds, same clock as update())."""
         if self.base is None:
             self.update([], t)
-        img = self.base.copy()
+        img = self._frame_img = self.base.copy()
         R, cx, cy, u = self.R, self.cx, self.cy, self.u
-        sweep_deg = (t % SWEEP_S) / SWEEP_S * 360
-        wedge = self._sweep_half.rotate(-sweep_deg, resample=Image.Resampling.BICUBIC)
+        steps = round(360 / SWEEP_STEP)
+        step = round(t / FRAME_S) % steps             # exactly one step per 20 fps frame
+        sweep_deg = step * SWEEP_STEP
         D = round(2 * R)
-        wedge = wedge.resize((D, D), Image.Resampling.BILINEAR)
+        wedge = self._sweep(step).resize((D, D), Image.Resampling.BILINEAR)
         img.paste(wedge, (round(cx - R), round(cy - R)), wedge)
         d = ImageDraw.Draw(img)
-        dt = max(0.0, t - self.t0)
         for dist, brg, a in reversed(self.planes):
-            lon, lat = a.lon, a.lat
-            if a.speed_kt and a.track_deg is not None and dt < 60:   # dead reckoning
-                step = a.speed_kt * KT_TO_MPS * dt
-                tr = math.radians(a.track_deg)
-                lat += step * math.cos(tr) / usmap.MI_PER_DEG_LAT
-                lon += step * math.sin(tr) / (usmap.MI_PER_DEG_LAT * math.cos(math.radians(lat)))
+            lon, lat = self._pos(a, t)
             px, py = self.proj(lon, lat)
             if (px - cx) ** 2 + (py - cy) ** 2 > R * R:
                 continue
@@ -191,12 +243,7 @@ class RadarView:
                 d.ellipse([tx - rr, ty - rr, tx + rr, ty + rr], fill=tuple(c // 2 for c in col))
             big = a.hex == self.highlight
             sz = (12 if big else 9) * u
-            trk = math.radians(a.track_deg or 0)
-            pts = [(px + sz * math.sin(trk), py - sz * math.cos(trk)),
-                   (px + sz * 0.65 * math.sin(trk + 2.45), py - sz * 0.65 * math.cos(trk + 2.45)),
-                   (px + sz * 0.25 * math.sin(trk + math.pi), py - sz * 0.25 * math.cos(trk + math.pi)),
-                   (px + sz * 0.65 * math.sin(trk - 2.45), py - sz * 0.65 * math.cos(trk - 2.45))]
-            d.polygon(pts, fill=col)
+            self._sprite(px, py, a.track_deg or 0, sz, col)
             if big:
                 rr = 17 * u
                 d.ellipse([px - rr, py - rr, px + rr, py + rr], outline=SWEEP, width=max(1, round(2 * u)))

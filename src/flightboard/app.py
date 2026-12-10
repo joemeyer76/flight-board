@@ -391,14 +391,21 @@ class Board:
             # Wake early for a swipe; otherwise poll on the usual schedule. While the
             # sky map is up, keep drawing frames so the sweep turns and planes move.
             deadline = time.monotonic() + self.cfg.source.poll_s
+            next_frame = time.monotonic()
             while (left := deadline - time.monotonic()) > 0:
                 anim = (self.radar is not None and self.screen == ("skymap",)
                         and not self.menu_open)
+                # Frames on a fixed 50 ms beat: wait only for what's left of this slot.
+                wait = max(0.0, min(left, next_frame - time.monotonic())) if anim else left
                 try:
-                    g = touch.events.get(timeout=min(left, FRAME_S) if anim else left)
+                    g = touch.events.get(timeout=wait)
                 except Exception:
                     if anim:
-                        frame = self.radar.frame(time.monotonic())
+                        now_m = time.monotonic()
+                        next_frame += FRAME_S
+                        if next_frame < now_m:     # running late: skip, don't spin
+                            next_frame = now_m + FRAME_S
+                        frame = self.radar.frame(now_m)
                         if hasattr(self.display, "show_region"):
                             self.display.show_region(frame, self.radar.map_box)
                         else:

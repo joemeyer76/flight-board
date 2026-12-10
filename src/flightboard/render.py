@@ -259,7 +259,7 @@ def _header(d, panel: Panel, u: float, bg: RGB, left: str, right: str | None,
 
 # --- overhead plane ------------------------------------------------------------
 
-def _plane(d, panel: Panel, f: Flight, box, fill) -> None:
+def _plane(d, panel: Panel, f: Flight, box, fill, style: str | None = None) -> None:
     """The plane picture: a full-color illustration on the LCD, a flat silhouette on e-ink."""
     if not panel.full_color:
         silhouette.draw(d, f.kind, box, fill)
@@ -268,7 +268,7 @@ def _plane(d, panel: Panel, f: Flight, box, fill) -> None:
 
     x0, y0, x1, y1 = box
     w = int(min(x1 - x0, (y1 - y0) * 100 / 42))
-    style = LOOK.planes if LOOK else PLANE_STYLE
+    style = style or (LOOK.planes if LOOK else PLANE_STYLE)
     if style == "color":   # the illustrated pack first, when it has this plane
         from . import planeart
 
@@ -471,12 +471,14 @@ def _seen_line(s, wide: bool) -> str:
 
 def render_summary(panel: Panel, s: Summary, now: datetime | None = None,
                    setup_url: str | None = None) -> Image.Image:
+    now = now or datetime.now()
+    if panel.full_color:
+        return _summary_scene(panel, s, now, setup_url)
     img, d, u = _canvas(panel)
     W, H = panel.width, panel.height
     pad = 24 * u
-    now = now or datetime.now()
     wide = panel.aspect > 2.2
-    top = _header(d, panel, u, BLACK, "Clear skies", now.strftime("%a %b %-d"), pad, now=now)
+    top = _header(d, panel, u, BLACK, "Clear Skies", now.strftime("%a %b %-d"), pad, now=now)
 
     strip_h = 56 * u
     sfg = _strip(d, panel, (0, H - strip_h, W, H))
@@ -522,6 +524,104 @@ def render_summary(panel: Panel, s: Summary, now: datetime | None = None,
         line = _seen_line(seen, wide)
         _text(d, (x, y + row_h / 2), line, _fit(d, line, room, 30 * u, 14 * u), BLACK, "lm")
         y += row_h
+    return img
+
+
+SCENE_TOP, SCENE_BOT = (18, 32, 64), (52, 90, 150)
+SCENE_SOFT, SCENE_DIM, SCENE_GOLD = (220, 232, 250), (165, 192, 232), (255, 214, 90)
+
+
+def _seen_route(seen) -> str | None:
+    if seen.origin and seen.destination:
+        return f"{seen.origin} → {seen.destination}"
+    return None
+
+
+def _summary_scene(panel: Panel, s: Summary, now: datetime,
+                   setup_url: str | None) -> Image.Image:
+    """LCD Clear Skies: the last plane overhead as the hero, today's count underneath."""
+    from . import art
+    from .aircraft import describe
+
+    W, H = panel.width, panel.height
+    u = H / 480
+    pad = 24 * u
+    img = art.vgradient((W, H), SCENE_TOP, SCENE_BOT).convert("RGB")
+    d = ImageDraw.Draw(img)
+    _header(d, panel, u, None, "Clear Skies", now.strftime("%a %b %-d"), pad, now=now)
+    top = 84 * u
+    band_y = H - pad - 88 * u
+
+    last = s.recent[0] if s.recent else None
+    if last is None:
+        _text(d, (W / 2, (top + band_y) / 2 - 18 * u), "Watching the sky",
+              _font(44 * u, True), WHITE, "mm", bold=True)
+        _text(d, (W / 2, (top + band_y) / 2 + 30 * u), "No planes overhead yet today",
+              _font(22 * u), SCENE_SOFT, "mm")
+    else:
+        name, kind = describe(last.aircraft_type)
+        f = Flight(hex="", callsign=last.callsign, airline=last.airline, origin=last.origin,
+                   destination=last.destination, aircraft_type=last.aircraft_type,
+                   aircraft_name=name, kind=kind)
+        hero = (pad, top + 8 * u, W * 0.58, band_y - 16 * u)
+        # Always the full-color art here: line drawings would vanish on the dark sky.
+        _plane(d, panel, f, hero, WHITE, style="color")
+        tx, room = W * 0.61, W * 0.39 - pad
+        y = top + 26 * u
+        _text(d, (tx, y), "LAST OVERHEAD", _font(15 * u, True), SCENE_DIM, "la", bold=True)
+        y += 26 * u
+        cs = last.callsign or "Unknown"
+        _text(d, (tx, y), cs, _fit(d, cs, room, 46 * u, 22 * u, bold=True), WHITE, "la", bold=True)
+        y += 56 * u
+        if last.airline:
+            _text(d, (tx, y), last.airline, _fit(d, last.airline, room, 21 * u, 13 * u),
+                  SCENE_SOFT, "la")
+            y += 32 * u
+        rt = _seen_route(last)
+        if rt:
+            _text(d, (tx, y), rt, _fit(d, rt, room, 30 * u, 16 * u, bold=True), SCENE_GOLD, "la",
+                  bold=True)
+        else:   # private, training or just not on file
+            _text(d, (tx, y + 4 * u), "No published route", _fit(d, "No published route", room,
+                  22 * u, 13 * u), SCENE_SOFT, "la")
+        y += 44 * u
+        when = datetime.fromtimestamp(last.t).strftime("%-I:%M %p") if last.t else ""
+        sub = " · ".join(v for v in (name or last.aircraft_type, f"seen at {when}" if when else "")
+                         if v)
+        _text(d, (tx, y), sub, _fit(d, sub, room, 18 * u, 11 * u), SCENE_DIM, "la")
+
+    # The band: today's count, the next two planes, and the settings code.
+    glass = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glass).rounded_rectangle([pad, band_y, W - pad, H - pad], radius=16 * u,
+                                            fill=(255, 255, 255, 38))
+    img = Image.alpha_composite(img.convert("RGBA"), glass).convert("RGB")
+    d = ImageDraw.Draw(img)
+    mid = (band_y + H - pad) / 2
+    num = str(s.count)
+    nf = _font(50 * u, True)
+    _text(d, (pad + 20 * u, mid), num, nf, WHITE, "lm", bold=True)
+    lx = pad + 20 * u + d.textlength(num, font=nf) + 14 * u
+    _text(d, (lx, mid - 12 * u), "plane today" if s.count == 1 else "planes today",
+          _font(18 * u), SCENE_SOFT, "lm")
+    busy = f"busiest {s.top_airline} · {s.top_airline_count}" if s.top_airline else "since midnight"
+    qr = round(64 * u)
+    qx = W - pad - 16 * u - qr
+    ex = W * 0.47
+    _text(d, (lx, mid + 13 * u), busy, _fit(d, busy, ex - lx - 16 * u, 15 * u, 10 * u),
+          SCENE_DIM, "lm")
+    earlier = s.recent[1:3]
+    if earlier:
+        _text(d, (ex, mid - 14 * u), "EARLIER", _font(12 * u, True), SCENE_DIM, "lm", bold=True)
+        line = "     ".join(f"{e.callsign or '?'}  {_seen_route(e) or e.aircraft_type or ''}".strip()
+                               for e in earlier)
+        right = (qx - 70 * u) if setup_url else W - pad - 16 * u
+        _text(d, (ex, mid + 10 * u), line, _fit(d, line, right - ex, 17 * u, 10 * u, bold=True),
+              WHITE, "lm", bold=True)
+    if setup_url:
+        _qr(img, setup_url, (qx, mid - qr / 2, qx + qr, mid + qr / 2))
+        _text(d, (qx - 10 * u, mid - 8 * u), "Settings", _font(14 * u, True), SCENE_SOFT, "rm",
+              bold=True)
+        _text(d, (qx - 10 * u, mid + 10 * u), "scan me", _font(12 * u), SCENE_DIM, "rm")
     return img
 
 
@@ -831,7 +931,7 @@ def render_sun_moon(panel: Panel, lat: float, lon: float, now: datetime | None =
     s = astro.sun(now.date(), lat, lon, now.tzinfo)
     m = astro.moon(now)
     if panel.full_color:
-        return _sun_moon_scene(panel, s, m, now)
+        return _sun_moon_scene(panel, s, m, now, lat)
     top = _header(d, panel, u, BLACK, "Sun & Moon", now.strftime("%a %b %-d"), pad, now=now)
     thin = max(1, int(2 * u))
     split = W * 0.55
@@ -875,7 +975,7 @@ def render_sun_moon(panel: Panel, lat: float, lon: float, now: datetime | None =
     return img
 
 
-def _sun_moon_scene(panel: Panel, s, m, now: datetime) -> Image.Image:
+def _sun_moon_scene(panel: Panel, s, m, now: datetime, lat: float = 30.0) -> Image.Image:
     """LCD: a live sky for the time of day, the sun on its arc over the water, the moon
     in its real phase, and glass cards with the times."""
     import math
@@ -901,28 +1001,55 @@ def _sun_moon_scene(panel: Panel, s, m, now: datetime) -> Image.Image:
     d = ImageDraw.Draw(img)
     hdr = _header(d, panel, u, None, "Sun & Moon", now.strftime("%a %b %-d"), pad, now=now)
 
-    # the sun's path: a dotted arc from sunrise (left) to sunset (right)
-    cx, rx, ry = W * 0.36, W * 0.3, horizon - hdr - 40 * u
-    for i in range(0, 61):
-        a = math.pi * (1 - i / 60)
-        x, y = cx + rx * math.cos(a), horizon - ry * math.sin(a)
-        d.ellipse([x - 2 * u, y - 2 * u, x + 2 * u, y + 2 * u], fill=(255, 255, 255, 140))
+    # The sun's path: a wide, gentle curve from sunrise (left) to sunset (right). Its height
+    # follows today's real noon altitude, so it's low in winter and high in summer. The
+    # part already travelled is a soft solid line; the rest is faint dashes.
+    x0, x1 = W * 0.06, W * 0.68
+    doy = now.timetuple().tm_yday
+    decl = -23.44 * math.cos(2 * math.pi * (doy + 10) / 365)
+    noon_alt = max(15.0, min(90.0, 90 - abs(lat - decl)))
+    peak = (horizon - hdr - 34 * u) * (0.25 + 0.75 * math.sin(math.radians(noon_alt)) ** 1.5)
+
+    def path(f: float) -> tuple[float, float]:
+        return x0 + (x1 - x0) * f, horizon - peak * math.sin(math.pi * f)
+
+    frac = None
     if s.sunrise and s.sunset:
         frac = (now - s.sunrise) / (s.sunset - s.sunrise)
-        if -0.03 <= frac <= 1.03:
-            a = math.pi * (1 - min(max(frac, 0), 1))
-            sx, sy = cx + rx * math.cos(a), horizon - ry * math.sin(a)
-            g = art.sun_glow(int(150 * u))
-            img.paste(g, (int(sx - g.width / 2), int(sy - g.height / 2)), g)
-            # reflection on the water
-            ref = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            rd = ImageDraw.Draw(ref)
-            for k in range(4):
-                y = horizon + 8 * u + k * 12 * u
-                w_ = (60 - k * 5) * u
-                rd.rounded_rectangle([sx - w_, y, sx + w_, y + 4 * u], radius=2 * u,
-                                     fill=(255, 210, 120, 150 - k * 14))
-            img.paste(Image.alpha_composite(img.convert("RGBA"), ref).convert("RGB"))
+    # Daytime: solid up to the sun. Night (before sunrise or after sunset): all dashes,
+    # showing the path the sun will take.
+    done = min(max(frac, 0.0), 1.0) if frac is not None and frac <= 1.03 else 0.0
+    SSm = 2                                   # draw the path supersampled, then shrink
+    lay = Image.new("RGBA", (W * SSm, H * SSm), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(lay)
+    lw = max(2, round(2.2 * u * SSm))
+    n = 160
+    pts = [path(i / n) for i in range(n + 1)]
+    sp = [(x * SSm, y * SSm) for x, y in pts]
+    cut = round(done * n)
+    if cut > 0:                               # travelled today: solid, warm
+        ld.line(sp[:cut + 1], fill=(255, 236, 200, 190), width=lw, joint="curve")
+    for i in range(cut, n, 4):                # still to come: short dashes
+        ld.line(sp[i:min(i + 2, n) + 1], fill=(255, 255, 255, 105), width=lw, joint="curve")
+    for x, y in (pts[0], pts[-1]):            # where it rises and sets
+        rr = 3.2 * u * SSm
+        ld.ellipse([x * SSm - rr, y * SSm - rr, x * SSm + rr, y * SSm + rr],
+                   fill=(255, 240, 210, 200))
+    lay = lay.resize((W, H), Image.Resampling.LANCZOS)
+    img.paste(Image.alpha_composite(img.convert("RGBA"), lay).convert("RGB"))
+    if frac is not None and -0.03 <= frac <= 1.03:
+        sx, sy = path(done)
+        g = art.sun_glow(int(150 * u))
+        img.paste(g, (int(sx - g.width / 2), int(sy - g.height / 2)), g)
+        # reflection on the water
+        ref = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        rd = ImageDraw.Draw(ref)
+        for k in range(4):
+            y = horizon + 8 * u + k * 12 * u
+            w_ = (60 - k * 5) * u
+            rd.rounded_rectangle([sx - w_, y, sx + w_, y + 4 * u], radius=2 * u,
+                                 fill=(255, 210, 120, 150 - k * 14))
+        img.paste(Image.alpha_composite(img.convert("RGBA"), ref).convert("RGB"))
     # shimmer lines on the water
     d = ImageDraw.Draw(img)
     for k in range(10):
@@ -933,9 +1060,16 @@ def _sun_moon_scene(panel: Panel, s, m, now: datetime) -> Image.Image:
 
     # the moon, top right, in its real phase
     msz = int(190 * u)
-    moon = art.moon_phase(round(m.age_days, 1), round(m.illumination, 2), msz)
     mx, my = int(W * 0.84), int(hdr + (horizon - hdr) * 0.42)
-    img.paste(moon, (mx - msz // 2, my - msz // 2), moon)
+    if m.illumination < 0.03:      # new moon: there's nothing to see, so just a faint ring
+        ring = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        rr = msz * 0.32
+        ImageDraw.Draw(ring).ellipse([mx - rr, my - rr, mx + rr, my + rr],
+                                     outline=(255, 255, 255, 80), width=max(1, round(1.5 * u)))
+        img.paste(Image.alpha_composite(img.convert("RGBA"), ring).convert("RGB"))
+    else:
+        moon = art.moon_phase(round(m.age_days, 1), round(m.illumination, 2), msz)
+        img.paste(moon, (mx - msz // 2, my - msz // 2), moon)
 
     # glass cards along the bottom
     cards = [("Sunrise", _clock(s.sunrise) if s.sunrise else "--"),
@@ -943,7 +1077,7 @@ def _sun_moon_scene(panel: Panel, s, m, now: datetime) -> Image.Image:
     hrs, mins = divmod(int(s.daylight.total_seconds() // 60), 60)
     cards.append(("Daylight", f"{hrs}h {mins}m"))
     cards.append((m.name, f"{round(m.illumination * 100)}% lit"))
-    nxt = min(("Full moon", m.next_full), ("New moon", m.next_new), key=lambda p: p[1])
+    nxt = min(("Full Moon", m.next_full), ("New Moon", m.next_new), key=lambda p: p[1])
     cards.append((nxt[0], nxt[1].strftime("%b %-d")))
     glass = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glass)

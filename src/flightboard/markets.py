@@ -79,7 +79,10 @@ def parse(sym: str, data: dict) -> Quote:
     if not crypto and period:
         now = time.time()
         open_now = period.get("start", 0) <= now <= period.get("end", 0)
-    name = meta.get("shortName") or meta.get("longName") or sym
+    # Yahoo cuts shortName at 31 characters ("Vanguard Morningstar Total Stoc"), so use the
+    # full name unless it's very long.
+    full, short = meta.get("longName"), meta.get("shortName")
+    name = (full if full and len(full) <= 44 else short or full) or sym
     if crypto:
         name = name.replace(" USD", "")
     at = meta.get("regularMarketTime")
