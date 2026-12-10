@@ -510,16 +510,19 @@ class Board:
                     self.browse(g)
                     break
                 if isinstance(g, tuple) and g[0] == "tap":
-                    from .render import GEAR_ZONE, HOME_ZONE
+                    from .render import button_zones
+                    zones = button_zones(self.display.panel)
                     inside = lambda z: z[0] <= g[1] <= z[2] and z[1] <= g[2] <= z[3]  # noqa: E731
                     if self.menu_open:
                         if self._menu_tap(g[1], g[2]) == "closed":
                             break
                         continue
-                    if inside(HOME_ZONE):
+                    log.info("tap at %.2f, %.2f", g[1], g[2])
+                    if inside(zones["home"]):
                         self.home()
                         break
-                    if inside(GEAR_ZONE) and self.display.panel.full_color:
+                    if inside(zones["gear"]) and self.display.panel.full_color:
+                        log.info("gear → Appearance menu")
                         self.menu_open = True
                         self._show_menu()
                         continue

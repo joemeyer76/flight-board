@@ -32,12 +32,12 @@ AIRLINE_COLORS: dict[str, RGB] = {
 }
 DEFAULT_BAND: RGB = BLUE
 
-# Touch LCD: draw a "home" button at the right end of every header. Taps on HOME_ZONE
-# (fractions of the width/height) go back to the flight tracker.
+# Touch LCD: a "home" button at the right end of every header (back to the flight
+# tracker) and a gear just left of it (the Appearance menu). Tap areas come from
+# button_zones(), which uses the same measurements as the drawing in _header().
 HOME_BUTTON = False
 PLANE_STYLE = "color"   # LCD plane art: "color" or "blueprint" (set from config)
-HOME_ZONE = (0.86, 0.0, 1.0, 0.22)
-GEAR_ZONE = (0.77, 0.0, 0.86, 0.22)   # the gear just left of home opens the Appearance menu
+BUTTON = 46             # icon box size, in 480-px-high units
 
 
 # --- helpers -----------------------------------------------------------------
@@ -197,9 +197,37 @@ def _canvas(panel: Panel):
     return img, ImageDraw.Draw(img), panel.height / 480
 
 
+def header_buttons(panel: Panel, pad: float | None = None) -> dict[str, tuple[float, float]]:
+    """x ranges (pixels) of the header's gear and home buttons, exactly as _header draws
+    them with this pad (most cards use 24 units)."""
+    u = panel.height / 480
+    pad = 24 * u if pad is None else pad
+    s = BUTTON * u
+    hx1 = panel.width - pad * 0.6
+    hx0 = hx1 - s
+    gx1 = hx0 - 4 * u - 12 * u
+    return {"home": (hx0, hx1), "gear": (gx1 - s, gx1)}
+
+
+def button_zones(panel: Panel) -> dict[str, tuple[float, float, float, float]]:
+    """Tap areas (fractions of width and height: x0, y0, x1, y1) for the header buttons.
+
+    The gap between gear and home is split down the middle, each area gets a little
+    extra for fingertips, and they never overlap. Works for the tighter sky-map header
+    too, whose buttons sit a few pixels further right.
+    """
+    W, H = panel.width, panel.height
+    u = H / 480
+    b = header_buttons(panel)
+    mid = (b["gear"][1] + b["home"][0]) / 2
+    y1 = min(1.0, (96 + 14) * u / H)        # the tallest header plus a margin
+    return {"gear": (max(0.0, (b["gear"][0] - 14 * u) / W), 0.0, mid / W, y1),
+            "home": (mid / W, 0.0, 1.0, y1)}
+
+
 def _home(d, panel: Panel, u: float, cy: float, fg: RGB, right_edge: float) -> float:
     """A small house in a rounded box, ending at right_edge. Returns its left x."""
-    s = 46 * u
+    s = BUTTON * u
     x1, x0 = right_edge, right_edge - s
     y0, y1 = cy - s / 2, cy + s / 2
     lw = max(2, int(3 * u))
@@ -214,7 +242,7 @@ def _gear(d, panel: Panel, u: float, cy: float, fg: RGB, right_edge: float) -> f
     """A gear icon in a rounded box, ending at right_edge. Returns its left x."""
     import math
 
-    s = 46 * u
+    s = BUTTON * u
     x1, x0 = right_edge, right_edge - s
     cx = (x0 + x1) / 2
     lw = max(2, int(3 * u))
