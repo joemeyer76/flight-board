@@ -47,3 +47,30 @@ def test_time_sync_kick_rules():
     assert k(150, False, 9999)               # online a while, still unsynced: kick
     assert not k(150, True, 9999)            # synced: leave it alone
     assert not k(900, False, 100)            # kicked recently: wait
+
+
+def test_theme_preview_renders_every_theme_mode_and_screen(board):
+    from flightboard import theme
+    for name in theme.THEMES:
+        for mode in ("light", "dark"):
+            for screen, _ in web.PREVIEW_SCREENS:
+                data = web.preview_jpeg({"theme": name, "mode": mode, "screen": screen})
+                assert data[:2] == b"\xff\xd8" and len(data) > 5000   # a real JPEG
+
+
+def test_theme_preview_ignores_bad_values(board):
+    data = web.preview_jpeg({"theme": "<script>", "mode": "x", "font": "../etc",
+                             "screen": "nope", "custom": "on", "bg": "javascript:"})
+    assert data[:2] == b"\xff\xd8"
+
+
+def test_custom_colors_only_when_ticked():
+    form = {"theme": "classic", "bg": "#112233", "fg": "#ffffff", "accent": "#ff8800"}
+    assert web.appearance_from(form)["bg"] == ""
+    assert web.appearance_from({**form, "custom": "on"})["bg"] == "#112233"
+
+
+def test_page_has_live_preview(board):
+    board.setattr(wifi, "hotspot_active", lambda: False)
+    html = web.page()
+    assert 'id="pv"' in html and "/preview.jpg?" in html and 'data-scr="markets"' in html

@@ -12,6 +12,7 @@ import html
 import logging
 import socket
 import subprocess
+import threading
 import tomllib
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,6 +43,11 @@ button{margin-top:14px;width:100%;font-size:18px;padding:12px;border:0;border-ra
 .note{color:#555;font-size:14px;margin:6px 0 0}
 .msg{background:#fff6c8;border-left:5px solid #e0b000;padding:12px 14px;border-radius:8px}
 .err{background:#ffe1e1;border-color:#c22}
+.seg{display:flex;gap:6px;margin-top:14px}
+.seg button{margin:0;padding:8px 6px;font-size:15px;background:#e6ebf4;color:#1f4fa8}
+.seg button.on{background:#1f4fa8;color:#fff}
+#pv{display:block;width:100%;aspect-ratio:1024/600;margin-top:10px;border-radius:10px;
+    border:1px solid #ccd;background:#e9ecf1}
 """
 
 
@@ -71,6 +77,14 @@ def _appearance_section(ap: dict, e) -> str:
     planes = opts(theme.PLANES.items(), ap.get("planes", ""), "Theme's choice")
     look = theme.resolve({k: v for k, v in ap.items() if k in ("theme", "mode")})
     custom = any(theme.hex_rgb(ap.get(k)) for k in ("bg", "fg", "accent"))
+    seg = "".join(f'<button type="button" data-scr="{k}"{" class=on" if k == "flight" else ""}>'
+                  f'{v}</button>' for k, v in PREVIEW_SCREENS)
+    # Each theme's own colors, so the color pickers can start from the theme being previewed.
+    import json
+    swatches = json.dumps({k: {m: [theme.rgb_hex(lk.bg), theme.rgb_hex(lk.fg),
+                                   theme.rgb_hex(lk.accent_top)]
+                               for m, lk in (("light", v[1]), ("dark", v[2]))}
+                           for k, v in theme.THEMES.items()})
 
     def color(key, label, default):
         val = ap.get(key) if theme.hex_rgb(ap.get(key)) else theme.rgb_hex(default)
@@ -89,7 +103,104 @@ table use line drawings.</p>
 Use my own colors</label>
 <div class="row">{color("bg", "Background", look.bg)}{color("fg", "Text", look.fg)}
 {color("accent", "Accent panel", look.accent_top)}</div>
-<button>Save appearance</button></form></section>"""
+<button>Save appearance</button></form>
+<div class="seg">{seg}</div>
+<img id="pv" alt="Preview of the board in this look">
+<p class="note">Preview with sample data. It changes as you pick; nothing is saved
+until you tap Save. Weather, Sun &amp; Moon and Clear Skies keep their own sky colors.</p>
+<script>
+(function () {{
+  var f = document.querySelector('form[action="/appearance"]');
+  var img = document.getElementById('pv'), scr = 'flight', t;
+  var SW = {swatches};
+  function swatch() {{   // pickers follow the theme until "Use my own colors" is ticked
+    if (f.custom.checked) return;
+    var m = f.mode.value === 'dark' ? 'dark' : 'light', c = (SW[f.theme.value] || {{}})[m];
+    if (!c) return;
+    f.bg.value = c[0]; f.fg.value = c[1]; f.accent.value = c[2];
+  }}
+  f.theme.addEventListener('change', swatch); f.mode.addEventListener('change', swatch);
+  function go() {{
+    clearTimeout(t);
+    t = setTimeout(function () {{
+      var p = new URLSearchParams(new FormData(f));
+      p.set('screen', scr); p.set('t', Date.now());
+      img.src = '/preview.jpg?' + p.toString();
+    }}, 200);
+  }}
+  f.addEventListener('input', go); f.addEventListener('change', go);
+  document.querySelectorAll('[data-scr]').forEach(function (b) {{
+    b.addEventListener('click', function () {{
+      scr = b.dataset.scr;
+      document.querySelectorAll('[data-scr]').forEach(function (x) {{
+        x.classList.toggle('on', x === b); }});
+      go();
+    }});
+  }});
+  go();
+}})();
+</script></section>"""
+
+
+def appearance_from(form: dict) -> dict:
+    """The [appearance] settings a submitted form asks for (bad values fall back)."""
+    from . import theme
+
+    ap = {"theme": form.get("theme") if form.get("theme") in theme.THEMES else "classic",
+          "mode": form.get("mode") if form.get("mode") in theme.MODES else "light",
+          "font": form.get("font") if form.get("font") in theme.FONTS else "",
+          "planes": form.get("planes") if form.get("planes") in theme.PLANES else ""}
+    custom = form.get("custom") == "on"
+    for key in ("bg", "fg", "accent"):
+        ap[key] = (form.get(key) or "") if custom and theme.hex_rgb(form.get(key)) else ""
+    return ap
+
+
+PREVIEW_SCREENS = (("flight", "Flight"), ("markets", "Markets"), ("clock", "Clock"))
+_preview_lock = threading.Lock()
+
+
+def preview_jpeg(form: dict) -> bytes:
+    """A real board screen drawn in the look the form describes (not saved), as JPEG."""
+    from dataclasses import replace
+    from datetime import datetime
+    from io import BytesIO
+
+    from . import markets, panels, render, theme
+    from .model import SAMPLE
+
+    c = _cfg()
+    loc = c.get("location", {})
+    key = c.get("display", {}).get("panel", "lcd_hdmi")
+    panel = panels.get(key) if key in panels.PANELS else panels.get("lcd_hdmi")
+    if not panel.full_color:                 # themes only apply to the LCD
+        panel = panels.get("lcd_hdmi")
+    ap = appearance_from(form)
+    if not ap["planes"]:
+        ap["planes"] = None                  # the theme's own plane style
+    now = datetime.now()
+    look = theme.resolve(ap, now, loc.get("lat"), loc.get("lon"))
+    screen = form.get("screen") if form.get("screen") in dict(PREVIEW_SCREENS) else "flight"
+    flight = replace(SAMPLE, callsign="SWA2211", airline="Southwest Airlines", origin="BWI",
+                     origin_city="Baltimore", aircraft_type="B38M",
+                     aircraft_name="Boeing 737 MAX 8")
+    with _preview_lock:                      # LOOK is module-wide: one preview at a time
+        saved = render.LOOK, render.HOME_BUTTON
+        render.LOOK, render.HOME_BUTTON = look, True
+        try:
+            if screen == "markets":
+                img = render.render_markets(panel, markets.SAMPLE, now=now)
+            elif screen == "clock":
+                img = render.render_clock(panel, now, "78° Partly Sunny")
+            else:
+                img = render.render_flight(panel, flight, now)
+        finally:
+            render.LOOK, render.HOME_BUTTON = saved
+    img = img.convert("RGB")
+    img.thumbnail((720, 720))
+    buf = BytesIO()
+    img.save(buf, "JPEG", quality=86)
+    return buf.getvalue()
 
 
 SCREEN_NAMES = (("summary", "Clear Skies"), ("weather", "Weather"), ("skymap", "Sky map"),
@@ -207,7 +318,24 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):  # noqa: N802
-        # Any path → the page, so phones' captive-portal checks land here on the hotspot.
+        url = urllib.parse.urlsplit(self.path)
+        if url.path == "/preview.jpg":
+            form = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+            try:
+                data = preview_jpeg(form)
+            except Exception:
+                log.exception("preview failed")
+                self.send_response(500)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        # Any other path → the page, so phones' captive-portal checks land here on the hotspot.
         self._send(page())
 
     def do_POST(self):  # noqa: N802
@@ -286,15 +414,7 @@ class Handler(BaseHTTPRequestHandler):
             _restart_board()
             return "Saved: " + (", ".join(names) if names else "no symbols") + "."
         if path == "/appearance":
-            from . import theme
-
-            ap = {"theme": form.get("theme") if form.get("theme") in theme.THEMES else "classic",
-                  "mode": form.get("mode") if form.get("mode") in theme.MODES else "light",
-                  "font": form.get("font") if form.get("font") in theme.FONTS else "",
-                  "planes": form.get("planes") if form.get("planes") in theme.PLANES else ""}
-            custom = form.get("custom") == "on"
-            for key in ("bg", "fg", "accent"):
-                ap[key] = (form.get(key) or "") if custom and theme.hex_rgb(form.get(key)) else ""
+            ap = appearance_from(form)
             settings.update(CONFIG, {"appearance": ap})
             _restart_board()
             return "Saved. The board is redrawing in the new look."
