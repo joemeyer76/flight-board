@@ -1,0 +1,56 @@
+[
+  {
+    "type": "A21N",
+    "painted_airline": "DAL",
+    "registration": null,
+    "expected_path": "airlines/A21N-DAL.png"
+  },
+  {
+    "type": "A21N",
+    "painted_airline": "JBU",
+    "registration": null,
+    "expected_path": "airlines/A21N-JBU.png"
+  },
+  {
+    "type": "A21N",
+    "painted_airline": "AAL",
+    "registration": null,
+    "expected_path": "airlines/A21N-AAL.png"
+  },
+  {
+    "type": "A21N",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/A21N.png"
+  },
+  {
+    "type": "A21N",
+    "painted_airline": "DAL",
+    "registration": "N589DT",
+    "expected_path": "special/N589DT.png"
+  },
+  {
+    "type": "A21N",
+    "painted_airline": "FFT",
+    "registration": "N652FR",
+    "expected_path": "special/N652FR.png"
+  },
+  {
+    "type": "A20N",
+    "painted_airline": "DAL",
+    "registration": "N589DT",
+    "expected_path": "neutral/A20N.png"
+  },
+  {
+    "type": "E75L",
+    "painted_airline": null,
+    "registration": null,
+    "expected_path": "neutral/E75L.png"
+  },
+  {
+    "type": "ZZZZ",
+    "painted_airline": null,
+    "registration": null,
+    "expected_path": null
+  }
+]

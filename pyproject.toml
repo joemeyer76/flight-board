@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flightboard"
+version = "1.0.0"
+description = "Raspberry Pi screen that shows the plane flying overhead, from your own ADS-B receiver"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["pillow>=10.1", "qrcode>=7"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+flightboard = "flightboard.cli:main"
+flightboard-setup = "flightboard.web:main"
+flightboard-wifi = "flightboard.wifi:watch"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+flightboard = ["data/*.gz", "data/aircraft/*.json", "data/aircraft/*.txt",
+               "data/aircraft/*/*.png"]

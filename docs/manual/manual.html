@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flight Board User Manual</title>
+<style>
+  @page { size: Letter; margin: 0.75in 0.8in 0.8in; }
+  @page :first { margin: 0; }
+  :root { --blue: #1f4fa8; --red: #d0261c; --yellow: #f5c400; --ink: #1a1a1a; --muted: #5d6470; --line: #dfe3ea; }
+  * { box-sizing: border-box; }
+  body { font-family: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink);
+         font-size: 10.5pt; line-height: 1.5; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  h1, h2, h3 { font-weight: 700; line-height: 1.2; margin: 0; }
+  h2 { font-size: 20pt; color: var(--blue); margin: 0 0 4pt; letter-spacing: -0.2pt; }
+  h2 .num { color: var(--yellow); font-weight: 800; margin-right: 8pt; }
+  .lede { color: var(--muted); font-size: 11.5pt; margin: 0 0 16pt; }
+  h3 { font-size: 12.5pt; margin: 16pt 0 4pt; }
+  p { margin: 0 0 8pt; }
+  section { page-break-before: always; }
+  ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+  li { margin-bottom: 4pt; }
+  b { font-weight: 600; }
+  code, .mono { font-family: "SF Mono", Menlo, monospace; font-size: 9.5pt; background: #f1f3f7;
+                padding: 1pt 4pt; border-radius: 3pt; }
+
+  /* cover */
+  .cover { height: 11in; width: 8.5in; position: relative; background: var(--blue); color: #fff; overflow: hidden; }
+  .cover .band { z-index: 0; position: absolute; left: 0; right: 0; bottom: 0; height: 2.4in; background: var(--yellow); }
+  .cover .inner { position: absolute; top: 1.4in; left: 0.9in; right: 0.9in; }
+  .cover .kicker { font-size: 12pt; letter-spacing: 3pt; text-transform: uppercase; opacity: 0.85; font-weight: 600; }
+  .cover h1 { font-size: 54pt; margin: 10pt 0 14pt; letter-spacing: -1pt; }
+  .cover .sub { font-size: 15pt; max-width: 5.2in; opacity: 0.95; }
+  .cover .hero { z-index: 1; position: absolute; left: 1.2in; right: 1.2in; top: 4.6in; }
+  .cover .hero img { width: 100%; border: 10pt solid #fff; border-radius: 6pt; box-shadow: 0 10pt 30pt rgba(0,0,0,0.35); }
+  .cover .foot { position: absolute; bottom: 0.7in; left: 0.9in; color: var(--ink); font-size: 11pt; font-weight: 600; }
+
+  /* components */
+  .card { border: 1px solid var(--line); border-radius: 8pt; padding: 12pt 14pt; margin: 10pt 0; page-break-inside: avoid; }
+  .tip { background: #fff8d6; border-left: 4pt solid var(--yellow); border-radius: 4pt; padding: 10pt 12pt; margin: 12pt 0; page-break-inside: avoid; }
+  .tip b:first-child { display: block; margin-bottom: 2pt; }
+  .screen { display: flex; gap: 16pt; align-items: flex-start; margin: 0 0 10pt; page-break-inside: avoid; }
+  .screen img { width: 2.35in; border: 1px solid #c9ced8; border-radius: 4pt; flex: none; }
+  .screen h3 { margin-top: 0; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps li { counter-increment: s; position: relative; padding-left: 30pt; margin-bottom: 9pt; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: -1pt; width: 20pt; height: 20pt;
+                      border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; font-size: 10pt;
+                      display: flex; align-items: center; justify-content: center; }
+  table { width: 100%; border-collapse: collapse; margin: 8pt 0 12pt; font-size: 10pt; }
+  th { text-align: left; background: var(--blue); color: #fff; font-weight: 600; padding: 6pt 8pt; }
+  td { padding: 7pt 8pt; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  td:first-child { font-weight: 600; width: 34%; }
+  .two { display: flex; gap: 18pt; }
+  .two > div { flex: 1; }
+  .toc { list-style: none; padding: 0; margin: 14pt 0; }
+  .toc li { display: flex; border-bottom: 1px dotted #c9ced8; padding: 6pt 0; font-size: 11.5pt; }
+  .toc .n { color: var(--blue); font-weight: 700; width: 26pt; }
+  .small { font-size: 9pt; color: var(--muted); }
+  .screen { margin-bottom: 8pt; gap: 14pt; }
+  .screen p { margin-bottom: 3pt; }
+  .screen h3 { margin-bottom: 2pt; }
+  .settings .card { padding: 8pt 12pt; margin: 6pt 0; }
+  .settings .card p { margin-bottom: 4pt; }
+  .gesture { display: flex; gap: 12pt; margin: 10pt 0; }
+  .gesture .card { flex: 1; margin: 0; }
+  .gesture .card h3 { margin-top: 0; }
+  .themes td:first-child { width: 28%; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="inner">
+    <div class="kicker">User Manual</div>
+    <h1>Flight Board</h1>
+    <div class="sub">A touch screen that tells you which plane is flying over your home: where it came from, where it's going, and what it is.</div>
+  </div>
+  <div class="hero"><img src="img/flight.png" alt="The flight card"></div>
+  <div class="band"></div>
+  <div class="foot">Flight Board · free and open source (MIT)</div>
+</div>
+
+<section>
+  <h2>Welcome</h2>
+  <p class="lede">Planes fly over all day. Now you'll know who they are.</p>
+  <p>Your Flight Board listens for the radio signals that airliners, private jets and helicopters send out as they fly. When one passes near your home, the board shows its flight number, route, a picture of the aircraft, and its height, speed and distance. When the sky is empty it shows other things: today's planes, the weather, a live sky map, the sun and moon, a clock and the markets.</p>
+  <p>It has its own antenna and receiver, so it doesn't depend on an app. There's <b>no subscription, no account and nothing to log in to</b>. Plug it in and it works.</p>
+
+  <h3>In this manual</h3>
+  <ul class="toc">
+    <li><span class="n">1</span>Getting started</li>
+    <li><span class="n">2</span>Using the touch screen</li>
+    <li><span class="n">3</span>What the screens mean</li>
+    <li><span class="n">4</span>Connecting to Wi-Fi</li>
+    <li><span class="n">5</span>Settings</li>
+    <li><span class="n">6</span>Changing the look</li>
+    <li><span class="n">7</span>Moving house</li>
+    <li><span class="n">8</span>Troubleshooting</li>
+    <li><span class="n">9</span>Care and good to know</li>
+  </ul>
+
+  <div class="tip"><b>At night</b>During quiet hours (normally 11 pm to 6 am) the board stops showing planes and shows a big clock instead. You can change the hours, or the look, from your phone (section 5).</div>
+</section>
+
+<section>
+  <h2><span class="num">1</span>Getting started</h2>
+  <p class="lede">Five minutes, no tools.</p>
+
+  <h3>What's in the box</h3>
+  <ul>
+    <li><b>The Flight Board</b>: a 7-inch touch screen with a small computer on the back</li>
+    <li><b>Receiver stick and antenna</b>: listens for planes, connected by a USB extension cable</li>
+    <li><b>Power adapter</b>: USB-C</li>
+  </ul>
+
+  <h3>Setting it up</h3>
+  <ol class="steps">
+    <li><b>Place the antenna at a window</b>, as high as you can. This matters more than anything else. A high window can pick up planes 50 to 100 miles away; low down inside, only 20 or 30.</li>
+    <li><b>Stand the screen</b> where you'll see it. It can be anywhere the antenna cable and power cord reach.</li>
+    <li><b>Plug in the power.</b> Give it about two minutes to start.</li>
+    <li><b>Connect it to your Wi-Fi.</b> The first time, the screen shows a <b>Wi-Fi setup</b> card. Follow section 4.</li>
+    <li><b>Set your location</b> so "overhead" means over <i>your</i> home. See section 5.</li>
+  </ol>
+
+  <div class="tip"><b>Best antenna spots</b>An upstairs window facing an airport or a busy flight path is ideal. Keep the antenna upright and away from metal window frames and screens. Glass is fine. Some modern energy-efficient (low-E) windows block more of the signal; if reception is poor, try another window.</div>
+</section>
+
+<section>
+  <h2><span class="num">2</span>Using the touch screen</h2>
+  <p class="lede">Swipe to look around. The board looks after itself the rest of the time.</p>
+
+  <div class="gesture">
+    <div class="card">
+      <h3>Swipe left or right</h3>
+      <p>Moves to the next or previous screen: the plane overhead (if there is one), today's planes, weather, sky map, sun and moon, and any others you've turned on.</p>
+      <p class="small">The board keeps the screen you picked for about a minute and a half, then goes back to choosing on its own.</p>
+    </div>
+    <div class="card">
+      <h3>House button ⌂</h3>
+      <p>Top right of every screen. Tap it to jump straight back to the plane overhead, or to the first screen if the sky is empty.</p>
+    </div>
+    <div class="card">
+      <h3>Gear button ⚙</h3>
+      <p>Just left of the house. Opens the <b>Appearance</b> menu to change the theme, light or dark, the font and the plane pictures. See section 6.</p>
+    </div>
+  </div>
+
+  <h3>What it does on its own</h3>
+  <ul>
+    <li>When a plane comes within range, it <b>takes over the screen</b> automatically. If you've just swiped to something else, the plane waits until your minute and a half is up.</li>
+    <li>When the sky has been empty for a few minutes, it <b>rotates</b> through your chosen screens, about 30 seconds each. You can turn rotation off, pick the screens and set the timing in Settings.</li>
+    <li>During <b>quiet hours</b> it shows a clock and ignores planes.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">3</span>What the screens mean</h2>
+  <p class="lede">Planes first; the rest fill the time in between.</p>
+
+  <div class="screen">
+    <img src="img/flight.png" alt="">
+    <div>
+      <h3>A plane overhead</h3>
+      <p>The <b>top band</b> shows the flight number and airline, in the airline's color.</p>
+      <p>The <b>middle</b> shows where it's flying <b>from → to</b> (airport codes and cities) with a picture of the aircraft, painted in its airline's colors when the board knows them.</p>
+      <p>The <b>yellow panel</b> shows the aircraft model, its <b>altitude</b>, <b>speed</b> (in knots) and how far away it is, and in which direction.</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <img src="img/noroute.png" alt="">
+    <div>
+      <h3>No published route</h3>
+      <p>Private planes, helicopters and training flights usually don't file a public route. You'll see "No published route" and a bigger picture of the aircraft. The top band shows its registration (tail number).</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <img src="img/summary.png" alt="">
+    <div>
+      <h3>Clear skies (today's planes)</h3>
+      <p>How many planes have passed overhead today, the last five, and the busiest airline.</p>
+      <p>The small <b>Settings</b> code opens the settings page when you point a phone camera at it.</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <img src="img/weather.png" alt="">
+    <div>
+      <h3>Weather</h3>
+      <p>Now, the next few hours and the next five days for your location, from the US National Weather Service. It follows your location setting, so it's always local.</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <img src="img/skymap.png" alt="">
+    <div>
+      <h3>Sky map</h3>
+      <p>A live radar-style map of every plane within 25 miles, moving as you watch. You're at the center. Colors show height: <b style="color:#d0261c">red</b> below 5,000 ft, <b style="color:#1f9a3a">green</b> below 15,000 ft and <b style="color:#1f4fa8">blue</b> higher. The nearest planes are listed on the right.</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <img src="img/sun.png" alt="">
+    <div>
+      <h3>Sun &amp; Moon</h3>
+      <p>Today's sunrise, sunset and hours of daylight, the moon's phase and the next full or new moon. The scene changes with the time of day.</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <img src="img/markets.png" alt="">
+    <div>
+      <h3>Markets</h3>
+      <p>Prices and today's change for up to eight stocks, funds or cryptocurrencies, with a small chart of the day. Choose them in Settings. For interest only: prices can be delayed.</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <img src="img/clock.png" alt="">
+    <div>
+      <h3>Clock</h3>
+      <p>A big clock and the date. It's what you'll see during quiet hours, and you can add it to the daytime screens too.</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <img src="img/setup.png" alt="">
+    <div>
+      <h3>Wi-Fi setup</h3>
+      <p>The board can't find a Wi-Fi network it knows. Follow the steps on screen, or section 4 of this manual.</p>
+    </div>
+  </div>
+
+  <div class="screen">
+    <img src="img/offline.png" alt="">
+    <div>
+      <h3>Offline</h3>
+      <p>The board hasn't been able to get flight data for a while. See <b>Troubleshooting</b>.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">4</span>Connecting to Wi-Fi</h2>
+  <p class="lede">Two ways to tell the board your Wi-Fi password. Use whichever is easier.</p>
+
+  <p>Whenever the board can't find a Wi-Fi network it knows (the first time you plug it in, or after you move or change your router), it shows the <b>Wi-Fi setup</b> card within about two minutes.</p>
+
+  <h3>Way 1: the board's own setup network (any phone)</h3>
+  <ol class="steps">
+    <li>On your phone, open <b>Wi-Fi settings</b> and join the network <b>FlightBoard-Setup</b>. There's no password. Or just point your camera at the QR code on the screen.</li>
+    <li>Your phone may say this network has no internet. That's expected; choose to stay connected.</li>
+    <li>Open a web browser and go to <span class="mono">http://10.42.0.1</span>. A setup page may pop up on its own.</li>
+    <li>Under <b>Step 1: connect to your Wi-Fi</b> at the top of the page, pick your home network, type its password and tap <b>Connect</b>. Set your location afterwards, once the board is online.</li>
+    <li>Your phone drops off FlightBoard-Setup and goes back to your usual Wi-Fi. Within a minute or two, the board goes back to showing planes.</li>
+  </ol>
+
+  <h3>Way 2: the BerryLan app (Bluetooth)</h3>
+  <ol class="steps">
+    <li>Install the free <b>BerryLan</b> app from the App Store or Google Play.</li>
+    <li>Stand near the board, open BerryLan and pick <b>Flights</b> from the list.</li>
+    <li>Pick your home network, type its password and tap <b>Connect</b>.</li>
+  </ol>
+  <p class="small">Flights only appears in BerryLan while the board has no Wi-Fi, so nobody nearby can change its settings while it's connected.</p>
+
+  <div class="tip"><b>Wrong password?</b>No harm done. After a minute or two, FlightBoard-Setup comes back so you can try again.</div>
+  <div class="tip"><b>Router was just off?</b>If your internet goes down for a while, the board may switch to setup mode. Every 15 minutes it checks whether your usual network is back and reconnects on its own. You don't need to do anything.</div>
+
+  <p class="small">The board still hears planes without Wi-Fi, because its antenna picks them up directly. Wi-Fi is used to look up each plane's route and airline, the weather and markets, and to keep the clock right.</p>
+</section>
+
+<section class="settings">
+  <h2><span class="num">5</span>Settings</h2>
+  <p class="lede">Change everything from any phone or computer on your Wi-Fi.</p>
+
+  <h3>Opening the settings page</h3>
+  <ul>
+    <li>Point your phone camera at the <b>Settings</b> code on the Clear skies screen, <b>or</b></li>
+    <li>Type <span class="mono">http://flighttracker.local</span> into a browser on a device connected to the same Wi-Fi.</li>
+  </ul>
+  <p>There's no password or account. Only devices on your own Wi-Fi can reach it. After you save, the board updates within about a minute.</p>
+
+  <div class="card">
+    <h3 style="margin-top:0">Where is the board?</h3>
+    <p>Type your <b>address</b> or <b>ZIP code</b> and tap <b>Save location</b>. The board measures "overhead" from this point, and the weather and sunrise times follow it. If you know your exact latitude and longitude you can enter those instead.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">What counts as overhead</h3>
+    <p><b>Radius</b> is how far from home a plane can be and still appear, normally <b>5 miles</b>. Make it smaller for only the planes right above you, or larger if you live away from flight paths.</p>
+    <p><b>Quiet hours</b> (normally 11 pm to 6 am) keep planes off the screen overnight and show the clock instead.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Screens</h3>
+    <p>Tick the screens to show when the sky is empty: <b>Today's planes</b>, <b>Weather</b>, <b>Sky map</b>, <b>Sun &amp; Moon</b>, <b>Markets</b> and <b>Clock</b>. Choose whether they rotate on their own and how many seconds each one stays up. With rotation off, the board stays on whichever screen you swipe to.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Markets</h3>
+    <p>Up to eight symbols, separated by spaces: stocks and funds by their ticker (AAPL, VOO), crypto by its short name (BTC, ETH).</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Appearance and Wi-Fi</h3>
+    <p>The same look settings as the on-screen gear menu (section 6), plus your own colors. Wi-Fi shows the network the board is on and lets you switch to another one.</p>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">6</span>Changing the look</h2>
+  <p class="lede">Tap the gear ⚙ on any screen, then tap a row to step through its choices.</p>
+
+  <div class="two">
+    <div>
+      <img src="img/menu.png" alt="" style="width:100%; border:1px solid #c9ced8; border-radius:4pt">
+      <p class="small" style="margin-top:6pt">Tap <b>Done</b> when you're finished. The menu also closes by itself after a minute.</p>
+    </div>
+    <div>
+      <img src="img/dark.png" alt="" style="width:100%; border:1px solid #c9ced8; border-radius:4pt">
+      <p class="small" style="margin-top:6pt">The <b>Midnight</b> theme in dark mode.</p>
+    </div>
+  </div>
+
+  <table class="themes">
+    <tr><th>Setting</th><th>Choices</th></tr>
+    <tr><td>Theme</td><td><b>Classic</b>, <b>Airport board</b>, <b>Midnight</b>, <b>Drafting table</b>, <b>Sunset</b> and <b>High contrast</b>. Each is a matched set of colors, font and plane pictures.</td></tr>
+    <tr><td>Light / dark</td><td><b>Light</b>, <b>Dark</b>, or <b>Auto</b>: dark from sunset to sunrise, so it's easy on the eyes in the evening.</td></tr>
+    <tr><td>Font</td><td>The theme's own font, <b>Inter</b>, <b>Condensed</b> (like airport signs) or <b>Split-flap</b> (like old departure boards).</td></tr>
+    <tr><td>Plane pictures</td><td><b>Airline colors</b> (illustrations painted like the real airline), <b>Line drawing</b> or <b>Blueprint</b>.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">7</span>Moving house</h2>
+  <p class="lede">Two steps, both from your phone.</p>
+  <ol class="steps">
+    <li><b>Plug it in at the new place</b> and put the antenna at a window. Your old Wi-Fi won't be there, so after a couple of minutes the board shows <b>Wi-Fi setup</b>. Connect it as in section 4.</li>
+    <li><b>Update the location.</b> Open the settings page and enter your new address or ZIP code. Without this, the board keeps watching the sky, and the weather, over your old home.</li>
+  </ol>
+  <p>The board keeps its daily plane counts and your other settings. Nothing else needs changing.</p>
+
+  <h2 style="margin-top:28pt"><span class="num">8</span>Troubleshooting</h2>
+  <table>
+    <tr><th>What you see</th><th>What to do</th></tr>
+    <tr><td>Clear skies almost all the time</td><td>Move the antenna higher or to another window. Check the cable is pushed in at both ends. You can also widen the <b>radius</b> in settings.</td></tr>
+    <tr><td>Offline screen</td><td>Check the antenna cable and the receiver stick on the back. Unplug the board's power for 10 seconds and plug it back in.</td></tr>
+    <tr><td>Wi-Fi setup screen</td><td>The board can't reach your Wi-Fi. Follow section 4. If your router was just restarted, wait 15 minutes and it may reconnect by itself.</td></tr>
+    <tr><td>Swipes and taps do nothing</td><td>Check the small USB cable between the screen and the computer on the back. Then unplug the power for 10 seconds.</td></tr>
+    <tr><td>Only a clock, no planes</td><td>It's quiet hours. Change them in settings if they don't suit you.</td></tr>
+    <tr><td>"flighttracker.local" won't open</td><td>Make sure your phone is on the <b>same Wi-Fi</b> as the board, not on mobile data. Some guest networks block it; try your main network.</td></tr>
+    <tr><td>Routes, weather or markets missing</td><td>These need the internet. Check the board's Wi-Fi in settings.</td></tr>
+    <tr><td>Something else is wrong</td><td>Unplug the power for 10 seconds and plug it back in. That fixes most things.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">9</span>Care and good to know</h2>
+  <div class="two">
+    <div>
+      <h3>Care</h3>
+      <ul>
+        <li>Keep it indoors, away from water and out of strong direct sunlight.</li>
+        <li>Clean the screen with a soft, dry cloth. Don't spray cleaner on it.</li>
+        <li>Don't press hard on the display: the panel is glass.</li>
+        <li>It's fine to leave it on all the time; it uses about as much power as a phone charger. Unplugging is safe too; give it two minutes to start again.</li>
+      </ul>
+      <h3>Privacy</h3>
+      <p>The board only <b>listens</b> to planes. It doesn't send anything about you anywhere. It looks up public flight routes by flight number, the weather for your area and the market prices you chose. Your address is used once to find your coordinates and is stored only on the board.</p>
+    </div>
+    <div>
+      <h3>Good to know</h3>
+      <ul>
+        <li><b>Altitude</b> is in feet. Planes landing or taking off nearby are low; cruising airliners at 15,000+ ft are left off the flight screen on purpose, but you'll see them on the sky map.</li>
+        <li><b>Speed</b> is in knots (1 knot ≈ 1.15 mph).</li>
+        <li>The <b>direction</b> (NW, E…) is where the plane is from you right now.</li>
+        <li>Military and some private aircraft don't broadcast, or hide their identity, so not every plane appears.</li>
+        <li>Aircraft pictures are illustrations, not photos of the actual plane.</li>
+      </ul>
+      <h3>Inside</h3>
+      <p class="small">Raspberry Pi 4 computer · 1090 MHz ADS-B receiver and antenna · 7-inch 1024×600 touch screen · Flight data from the board's own receiver; routes from the free adsbdb database; weather from the US National Weather Service; market prices from Yahoo Finance.</p>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

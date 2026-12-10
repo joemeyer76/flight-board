@@ -1,0 +1,53 @@
+# Copy to config.toml and edit. config.toml is git-ignored.
+
+[location]
+# Home position the "overhead" distance is measured from.
+# Placeholder: downtown Tampa, FL. Replace with your own location (or set it from the setup page).
+lat = 27.9506
+lon = -82.4572
+
+[filter]
+radius_mi = 5.0          # only planes within this distance count as "overhead"
+max_altitude_ft = 15000  # ignore high cruise traffic
+min_altitude_ft = 100    # ignore aircraft on the ground
+hold_s = 30              # a new nearest plane must stay nearest this long to take over
+
+[source]
+# "api"    = adsb.lol community feed (free, no key) — Mac dev and Pi fallback
+# "readsb" = the Pi's own receiver (Stage 3)
+kind = "api"
+poll_s = 15
+readsb_path = "/run/readsb/aircraft.json"
+# Route/aircraft lookup cache. Keep it OUT of OneDrive/iCloud folders (sync locks SQLite).
+cache_path = "~/.cache/flightboard/cache.sqlite"
+
+[display]
+# Panel profile: "waveshare_7in3e" (7.3" Spectra 6, 800x480)
+#              or "waveshare_10in85g" (10.85" 4-color, 1360x480)
+#              or "lcd_hdmi" (7" 1024x600 HDMI touch screen: the main target; other sizes are scaled)
+panel = "lcd_hdmi"
+# Backend: "png" writes out/frame.png (Mac/dev); "waveshare" drives the real panel
+# (and still writes png_path as a copy). driver_dir holds waveshare_epd/ from the
+# waveshareteam/e-Paper repo. "lcd" draws on an HDMI screen through the framebuffer.
+# For an LCD, min_refresh_s can drop to ~10 since it redraws instantly.
+backend = "png"
+png_path = "out/frame.png"
+driver_dir = "~/waveshare"
+framebuffer = "/dev/fb0"
+style = "card"          # LCD only: "card" as drawn, or "led" to look like an LED-matrix board
+led_columns = 192       # LEDs across in the "led" style (fewer = chunkier dots)
+min_refresh_s = 10       # never redraw more often than this (use ~60 on e-ink: each refresh ≈ 20 s + flash)
+empty_after_s = 180      # sky empty this long → "today" summary card
+summary_refresh_s = 900  # redraw the summary at most this often as the count grows
+offline_after_s = 300    # data failing this long → offline card
+# Empty-sky screens, in order: "summary", "weather", "skymap", "sun", "clock", "markets".
+# With more than one they rotate every rotate_s; on a touch LCD you can also swipe.
+# On e-ink keep this short (each change is a 30 s flashing refresh) and rotate_s long.
+screens = ["summary"]    # e.g. ["summary", "weather", "skymap", "sun"]; or tick them on the settings page
+rotate_s = 30
+quiet_screen = ""       # "clock": show a clock in quiet hours (nice on the LCD); "": stay still
+touch = true            # LCD: swipe and tap with a USB touch panel
+
+[quiet_hours]
+start = "23:00"
+end = "06:00"
