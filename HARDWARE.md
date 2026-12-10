@@ -79,6 +79,22 @@ sudo reboot
 
 To check it, run `systemctl is-active readsb`. The receiver writes `/run/readsb/aircraft.json`.
 
+**Set a fixed gain.** Out of the box the receiver uses automatic gain (`--gain -10` in `/etc/default/readsb`). With the FlightStick's built-in amplifier, that overloaded it: about 45% of messages arrived at near-full strength, which drowns out distant planes. A fixed gain works better:
+
+```bash
+sudo sed -i 's/--gain -10/--gain 43.9/' /etc/default/readsb
+sudo systemctl restart readsb
+```
+
+The rule of thumb is the highest gain that keeps "strong signals" under 5% of accepted messages. Check this in `/run/readsb/stats.json` under `last1min` → `local`. The R820T tuner accepts these steps: 25.4, 29.7, 33.8, 38.6, 43.9, 49.6.
+
+**If it hears only a few planes at any gain**, the antenna is the likely problem:
+- Use the **1090 MHz** antenna (bundles often include a 978 MHz one too).
+- Check the SMA connectors are fully screwed in.
+- Put the antenna upright at a window, as high as possible and away from metal.
+
+A working setup near a city hears dozens of aircraft and reaches 50 miles or more.
+
 ### 4. Set up the 7" touch LCD
 
 Edit `/boot/firmware/cmdline.txt` (it's a single line) and add to the end of it:
