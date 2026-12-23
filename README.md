@@ -82,3 +82,12 @@ src/flightboard/
 Free and open source under the **[MIT License](LICENSE)**: code, docs, manual and artwork. Bundled fonts use the SIL Open Font License. Use it, change it, give it away.
 
 Airline names and liveries in the artwork belong to their owners, and this project isn't affiliated with any airline. Third-party services used at run time, and their terms, are listed in **[NOTICE.md](NOTICE.md)**.
+
+
+## Full-screen sky map
+
+On a touchscreen LCD, swipe to **Sky map**. The map fills the display by default. Tap an aircraft, its callsign or a row in the translucent list to highlight it. Tap the same aircraft again for details. Tap anywhere to close the window.
+
+On the paired dashboard, open **Screens**, enable **Sky map** and choose **Full-screen map** or **Split view** under **Sky map layout**. Tap **Save screens**. In Photos + flights mode, swipe to the map while the slideshow is running.
+
+[View the aircraft details example](docs/manual/img/radar-details.png)

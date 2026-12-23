@@ -392,6 +392,8 @@ class Board:
                 self.forecast = workers.Poll(Forecast(cfg.location.lat, cfg.location.lon).get, 60)
             if self.cfg.markets != cfg.markets or self.cfg.display.screens != cfg.display.screens:
                 self.markets = Markets(cfg.markets) if "markets" in cfg.display.screens else None
+            if cfg.display.radar_layout != self.cfg.display.radar_layout:
+                self.radar = None
             self.cfg = cfg
             self.home()
             self.album = photos.Album()
@@ -498,17 +500,47 @@ class Board:
         log.warning("unknown screen %r", name)
         return None
 
+    def _radar_tap(self, fx, fy):
+        self.radar.tap(fx, fy)
+        if self.radar.details and self.visits and self.radar.selected not in self.flights:
+            # A map contact can be outside the overhead filter. Look it up without
+            # recording a visit or blocking the display loop on a network request.
+            from .picker import Candidate
+
+            for dist, bearing, plane in self.radar.inside:
+                if plane.hex == self.radar.selected:
+                    self.radar.lookup = self.visits.pool.submit(
+                        self.visits.resolve, Candidate(plane, dist, bearing)
+                    )
+                    break
+        until = self.clock() + MANUAL_S
+        if self.manual and self.manual[0] == "skymap":
+            until = max(until, self.manual[1])
+        self.manual = ("skymap", until)
+
     def _radar_update(self, when: datetime) -> None:
         if self.radar is None:
             from .radar import RadarView
 
             loc = self.cfg.location
-            self.radar = RadarView(
+            view = RadarView
+            if self.cfg.display.radar_layout == "full":
+                from .full_radar import FullRadar
+                view = FullRadar
+            self.radar = view(
                 self.display.panel,
                 loc.lat,
                 loc.lon,
                 pixel_aspect=getattr(self.display, "pixel_aspect", 1.0),
             )
+        if self.cfg.display.radar_layout == "full":
+            self.radar.flights = self.flights
+            if self.screen != ("skymap",):
+                self.radar.clear_selection()
+        if (self.screen == ("skymap",) and self.radar.base is not None
+                and getattr(self, "last_radar", None) is self.aircraft):
+            return
+        self.last_radar = self.aircraft
         self.radar.update(
             self.aircraft, time.monotonic(), self.cand.ac.hex if self.cand else None, when
         )
@@ -735,7 +767,6 @@ class Board:
             and self.screen == ("skymap",)
             and getattr(self, "last_radar", None) is not aircraft
         ):
-            self.last_radar = aircraft
             self._radar_update(when)  # new positions, list and count: redraw it all once
             self.display.show(self.radar.frame(time.monotonic()), save_png=False)
 
@@ -846,7 +877,7 @@ class Board:
                 self._show_menu()
             elif (not self.wifi_menu or not self.wifi_menu.busy) and time.monotonic() - self.menu_at > MENU_TIMEOUT_S:
                 self._close_menu()
-            if touch is None and self.ufo_animation is None:
+            if touch is None and self.ufo_animation is None and self.screen != ("skymap",):
                 time.sleep(1)
                 continue
             # Wait for a touch, the next animation frame, or the next data poll.
@@ -925,6 +956,12 @@ class Board:
 
                     zones = button_zones(self.display.panel)
                     inside = lambda z: z[0] <= g[1] <= z[2] and z[1] <= g[2] <= z[3]  # noqa: E731
+                    # The first overlay row sits inside the normal header's touch margin.
+                    if (not self.menu_open and self.screen == ("skymap",) and self.radar
+                            and self.cfg.display.radar_layout == "full"
+                            and (g[2] >= 0.14 or self.radar.details)):
+                        self._radar_tap(g[1], g[2])
+                        continue
                     if "mode" in zones and inside(zones["mode"]):
                         self._toggle_mode()
                         if self.menu_open:

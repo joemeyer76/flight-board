@@ -270,6 +270,13 @@ def _screens_section(disp: dict, mk: dict, e) -> str:
 <p class="note">Shown when no plane is overhead. Swipe left or right on the screen to
 move between them any time.</p>
 {boxes}
+<label for="radar-layout">Sky map layout (LCD)</label>
+<select id="radar-layout" name="radar_layout">
+<option value="full"{" selected" if disp.get("radar_layout") != "split" else ""}>Full-screen map</option>
+<option value="split"{" selected" if disp.get("radar_layout") == "split" else ""}>Split view</option>
+</select>
+<p class="note">Enable Sky map above. In full-screen mode, tap a plane or its name to highlight it.
+Tap it again for details. Tap the map to dismiss.</p>
 <label class="check"><input type="checkbox" name="rotate"{" checked" if rot else ""}>
 Rotate through them automatically</label>
 <label>Seconds per screen</label>
@@ -692,10 +699,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Seconds per screen should be a number.")
             if not 5 <= secs <= 3600:
                 raise ValueError("Pick between 5 and 3600 seconds per screen.")
-            settings.update(
-                CONFIG,
-                {"display": {"screens": names, "rotate": form.get("rotate") == "on", "rotate_s": secs}},
-            )
+            display = {"screens": names, "rotate": form.get("rotate") == "on", "rotate_s": secs}
+            if "radar_layout" in form:
+                if form["radar_layout"] not in ("split", "full"):
+                    raise ValueError("Choose a sky map layout.")
+                display["radar_layout"] = form["radar_layout"]
+            settings.update(CONFIG, {"display": display})
             return "Saved."
         if path == "/markets":
             from . import markets

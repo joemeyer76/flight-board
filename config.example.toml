@@ -45,6 +45,7 @@ offline_after_s = 300    # data failing this long → offline card
 # On e-ink keep this short (each change is a 30 s flashing refresh) and rotate_s long.
 screens = ["summary"]    # e.g. ["summary", "weather", "skymap", "sun"]; or tick them on the settings page
 rotate_s = 30
+radar_layout = "full"  # LCD sky map: "split" or "full" for a translucent aircraft list
 quiet_screen = ""       # "clock": show a clock in quiet hours (nice on the LCD); "": stay still
 touch = true            # LCD: swipe and tap with a USB touch panel
 

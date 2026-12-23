@@ -97,7 +97,7 @@ def projector(lat0: float, lon0: float, radius_mi: float, r_px: float, cx: float
 
 def render_circle(lat0: float, lon0: float, radius_mi: float, diameter: int,
                   font: ImageFont.FreeTypeFont | None = None, style: Style = Style(),
-                  max_labels: int = 9) -> Image.Image:
+                  max_labels: int = 9, *, label_bounds=None, detail_radius=None) -> Image.Image:
     """An RGBA disc of the map around (lat0, lon0); transparent outside the circle."""
     m = load()
     D = diameter
@@ -109,7 +109,7 @@ def render_circle(lat0: float, lon0: float, radius_mi: float, diameter: int,
         dlat = radius_mi / MI_PER_DEG_LAT * 1.05
         dlon = dlat / max(math.cos(math.radians(lat0)), 0.2)
         near = list(m.near(lon0, lat0, dlon, dlat))
-        lw = max(1, round(D / 400))
+        lw = max(1, round((detail_radius or r) / 200))
         for kind in (LAND, LAKE):
             for f in near:
                 if f.kind == kind:
@@ -121,7 +121,7 @@ def render_circle(lat0: float, lon0: float, radius_mi: float, diameter: int,
                 if f.kind == ROAD and f.tag == tag:
                     d.line([proj(*p) for p in m.points(f)], fill=col, width=w, joint="curve")
         if font is not None:
-            _labels(d, m, proj, lon0, lat0, dlon, dlat, r, font, style, max_labels)
+            _labels(d, m, proj, lon0, lat0, dlon, dlat, r, font, style, max_labels, label_bounds, detail_radius)
     mask = Image.new("L", (D, D), 0)
     ImageDraw.Draw(mask).ellipse([0, 0, D - 1, D - 1], fill=255)
     out = img.convert("RGBA")
@@ -129,12 +129,13 @@ def render_circle(lat0: float, lon0: float, radius_mi: float, diameter: int,
     return out
 
 
-def _labels(d, m: USMap, proj, lon0, lat0, dlon, dlat, r, font, style, max_labels) -> None:
+def _labels(d, m: USMap, proj, lon0, lat0, dlon, dlat, r, font, style, max_labels,
+            label_bounds=None, detail_radius=None) -> None:
     cands = [p for p in m.places
              if abs(p[0] - lon0) < dlon and abs(p[1] - lat0) < dlat]
     cands.sort(key=lambda p: -p[2])
     boxes: list[tuple[float, float, float, float]] = []
-    dot = max(2, r / 120)
+    dot = max(2, (detail_radius or r) / 120)
     for lon, lat, _, name in cands:
         if len(boxes) >= max_labels:
             break
@@ -145,6 +146,10 @@ def _labels(d, m: USMap, proj, lon0, lat0, dlon, dlat, r, font, style, max_label
         box = (x - dot, y - font.size * 0.6, x + dot + 6 + w, y + font.size * 0.6)
         if (box[2] - r) ** 2 + (y - r) ** 2 > (r * 0.94) ** 2:   # label must fit inside
             continue
+        if label_bounds:
+            l, t, right, bottom = label_bounds
+            if box[0] < l or box[1] < t or box[2] > right or box[3] > bottom:
+                continue
         if any(box[0] < b[2] and box[2] > b[0] and box[1] < b[3] and box[3] > b[1]
                for b in boxes):
             continue

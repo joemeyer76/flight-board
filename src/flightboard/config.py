@@ -49,6 +49,7 @@ class DisplayConfig:
     screens: tuple[str, ...] = ("summary",)
     rotate: bool = True
     rotate_s: int = 30
+    radar_layout: str = "full"
     quiet_screen: str = ""         # "clock" shows a clock in quiet hours; "" leaves it still
     plane_style: str = "color"     # LCD plane pictures: "color" or "blueprint"
     touch: bool = True             # read swipes from a touchscreen if one is plugged in
@@ -119,6 +120,7 @@ def load(path: Path) -> Config:
                                            DisplayConfig.summary_refresh_s)),
             offline_after_s=int(disp.get("offline_after_s", DisplayConfig.offline_after_s)),
             screens=tuple(disp.get("screens", DisplayConfig.screens)) or ("summary",),
+            radar_layout=disp.get("radar_layout", DisplayConfig.radar_layout),
             rotate_s=int(disp.get("rotate_s", DisplayConfig.rotate_s)),
             rotate=bool(disp.get("rotate", DisplayConfig.rotate)),
             quiet_screen=str(disp.get("quiet_screen", DisplayConfig.quiet_screen)),

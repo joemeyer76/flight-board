@@ -45,6 +45,8 @@ def alt_color(alt: int | None) -> tuple:
 
 
 class RadarView:
+    min_glow = 0.45
+
     def __init__(self, panel: Panel, lat: float, lon: float, range_mi: float = 25, *,
                  pixel_aspect: float = 1.0):
         self.panel, self.lat, self.lon, self.range_mi = panel, lat, lon, range_mi
@@ -55,6 +57,20 @@ class RadarView:
         self.R = (H - self.top - 2 * pad) / 2
         # Shorten the axis with longer physical pixels so the range rings stay round.
         self.sx, self.sy = min(1.0, 1 / pixel_aspect), min(1.0, pixel_aspect)
+        self._geometry(pad)
+        self.base: Image.Image | None = None
+        self.planes: list = []
+        self.t0 = 0.0
+        self.highlight: str | None = None
+        self.trails: dict[str, list[tuple[float, float]]] = {}
+        self.offsets: dict[str, tuple[float, float]] = {}
+        self._sweeps: dict[int, Image.Image] = {}
+        self.selected = None
+        self.targets = {}
+        self.label_boxes = {}
+
+    def _geometry(self, pad):
+        lat, lon, range_mi, u = self.lat, self.lon, self.range_mi, self.u
         self.rx, self.ry = self.R * self.sx, self.R * self.sy
         self.scope_size = (max(1, round(2 * self.rx)), max(1, round(2 * self.ry)))
         self.cx, self.cy = pad + self.rx + 6 * u, self.top + pad + self.R
@@ -65,13 +81,6 @@ class RadarView:
         if self._map.size != self.scope_size:
             self._map = self._map.resize(self.scope_size, Image.Resampling.LANCZOS)
         self._sweep_half = self._make_sweep(round(self.R))   # rotated at half size (soft)
-        self.base: Image.Image | None = None
-        self.planes: list = []
-        self.t0 = 0.0
-        self.highlight: str | None = None
-        self.trails: dict[str, list[tuple[float, float]]] = {}
-        self.offsets: dict[str, tuple[float, float]] = {}   # blend from old to new positions
-        self._sweeps: dict[int, Image.Image] = {}            # pre-rotated sweep, per step
 
     # -- static layer (redrawn when the data changes) --
     def update(self, aircraft, t: float, highlight: str | None = None,
@@ -222,6 +231,10 @@ class RadarView:
         m = m.resize((n, n), Image.Resampling.BOX)
         self._frame_img.paste(Image.new("RGB", (n, n), col), (ox, oy), m)
 
+    def _paint_sweep(self, img, step):
+        wedge = self._sweep(step).resize(self.scope_size, Image.Resampling.BILINEAR)
+        img.paste(wedge, (round(self.cx - self.rx), round(self.cy - self.ry)), wedge)
+
     def frame(self, t: float) -> Image.Image:
         """The full screen at time t (seconds, same clock as update())."""
         if self.base is None:
@@ -231,8 +244,9 @@ class RadarView:
         steps = round(360 / SWEEP_STEP)
         step = round(t / FRAME_S) % steps             # exactly one step per 20 fps frame
         sweep_deg = step * SWEEP_STEP
-        wedge = self._sweep(step).resize(self.scope_size, Image.Resampling.BILINEAR)
-        img.paste(wedge, (round(cx - self.rx), round(cy - self.ry)), wedge)
+        self._paint_sweep(img, step)
+        self.targets = {}
+        self.label_boxes = {}
         d = ImageDraw.Draw(img)
         labels = []                               # placed after the planes, nearest first
         for dist, brg, a in reversed(self.planes):
@@ -244,13 +258,17 @@ class RadarView:
             # Brightest just after the sweep passes this bearing, fading over one turn.
             bearing = math.degrees(math.atan2(dx, -dy)) % 360
             since = (sweep_deg - bearing) % 360 / 360
-            glow = 0.45 + 0.55 * (1 - since) ** 1.5
+            glow = self.min_glow + (1 - self.min_glow) * (1 - since) ** 1.5
             col = tuple(int(c * glow) for c in alt_color(a.altitude_ft))
             for i, (tlon, tlat) in enumerate(self.trails.get(a.hex, [])[:-1]):
                 tx, ty = self.proj(tlon, tlat)
                 txr, tyr = 1.5 * u * self.sx, 1.5 * u * self.sy
                 d.ellipse([tx - txr, ty - tyr, tx + txr, ty + tyr], fill=tuple(c // 2 for c in col))
-            big = a.hex == self.highlight
+            self.targets[a.hex] = (px, py)
+            big = a.hex == (self.selected or self.highlight)
+            if self.selected is not None and a.hex == self.selected:
+                col = alt_color(a.altitude_ft)
+                glow = 1.0
             sz = (12 if big else 9) * u
             self._sprite(px, py, a.track_deg or 0, sz, col)
             if big:
@@ -259,7 +277,7 @@ class RadarView:
                           outline=SWEEP, width=max(1, round(2 * u)))
             if a.callsign and (dist < self.range_mi * 0.7 or big):
                 labels.append((not big, dist, px, py, a.callsign.strip(), big,
-                               tuple(int(c * glow) for c in TEXT)))
+                               tuple(int(c * glow) for c in TEXT), a.hex))
         self._labels(d, labels)
         return img
 
@@ -271,7 +289,7 @@ class RadarView:
         u = self.u
         sw = max(2, round(2.5 * u))
         placed: list[tuple[float, float, float, float]] = []
-        for _, _, px, py, text, big, fill in sorted(labels, key=lambda x: (x[0], x[1])):
+        for _, _, px, py, text, big, fill, *key in sorted(labels, key=lambda x: (x[0], x[1])):
             font = r._font(14 * u, big)
             for dx, dy, anchor in ((11, 6, "la"), (11, -6, "ld"), (-11, 6, "ra"), (-11, -6, "rd")):
                 pos = (px + dx * u, py + dy * u)
@@ -280,5 +298,7 @@ class RadarView:
                        for b in placed):
                     d.text(pos, text, font=font, fill=fill, anchor=anchor, stroke_width=sw,
                            stroke_fill=BG)
+                    if key:
+                        self.label_boxes[key[0]] = box
                     placed.append(box)
                     break
