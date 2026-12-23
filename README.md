@@ -1,26 +1,31 @@
 # Flight Board
 
+**Photo frame and paired setup** · [Installation, migration and gestures](docs/FRAME.md)
+
+An LCD can show a private slideshow between flights or stay in photo mode. Upload from a paired phone, import from a mounted folder or configure optional OneDrive sync and Google Photos selection. The setup service now requires a non-root account and HTTPS for LAN access. See the [December 22 user manual](docs/Flight-Board-User-Manual.pdf) for touchscreen Wi-Fi setup, pairing and photos.
+
+
 **A Raspberry Pi screen that shows which plane is flying over your home right now:** flight number, airline, route, a picture of the aircraft in its airline's colors, and its height, speed and distance. When the sky is empty it shows today's planes, the weather, a live sky map, the sun and moon, a clock or the markets.
 
 It decodes ADS-B radio signals with its own antenna, so there's **no subscription, no account and no app**. Build it for yourself, or as a gift: there's a printable [user manual](docs/Flight-Board-User-Manual.pdf) to give with it.
 
-<p align="center"><img src="docs/manual/img/flight.png" width="640" alt="The flight card: SWA2211, Baltimore to Tampa, Boeing 737 MAX 8"></p>
+<p align="center"><img src="docs/manual/img/flight.png" width="640" alt="The flight card: UAL1234, Denver to Tampa, Boeing 737-800"></p>
 
 | | | |
 |---|---|---|
-| ![Clear Skies](docs/manual/img/summary.png) | ![Weather](docs/manual/img/weather.png) | ![Sky map](docs/manual/img/skymap.png) |
+| ![In the Air](docs/manual/img/summary.png) | ![Weather](docs/manual/img/weather.png) | ![Sky map](docs/manual/img/skymap.png) |
 | ![Sun and moon](docs/manual/img/sun.png) | ![Markets](docs/manual/img/markets.png) | ![Midnight theme, dark](docs/manual/img/dark.png) |
 
 ## Features
 
 - **The plane overhead**, picked from everything your receiver hears within a few miles, with a short hold so it doesn't flicker between planes.
-- **An illustrated aircraft pack of 147 pictures:** airliners in their airlines' paint, plus business jets, light aircraft, helicopters and military types. Special paints are matched by tail number. Anything without a picture gets a generated side view drawn to the right proportions.
-- **Idle screens:** Clear Skies (the last plane overhead, big, with today's count), a 5-day weather forecast (US National Weather Service), a smooth 20 fps radar-style sky map over an offline US map, sun and moon, a big clock, and stock and crypto prices.
-- **Touch:** swipe between screens; tap ⌂ to go back to the plane; tap ⚙ to change the theme.
-- **Six themes** (Classic, Airport board, Midnight, Drafting table, Sunset, High contrast), each with light, dark or auto (dark after sunset), plus font and plane-style choices.
-- **Gift-friendly setup:** a phone-friendly settings page at `http://flighttracker.local`. If the board can't find Wi-Fi it opens its own setup network with a QR code, and it can also take Wi-Fi details over Bluetooth with the free BerryLan app.
+- **An illustrated aircraft pack of 267 pictures:** airliners in their airlines' paint, plus business jets, light aircraft, helicopters and military types. Special paints are matched by tail number. Known types without a picture use a generated side view. Unidentified aircraft can appear as an animated UFO.
+- **Idle screens:** In the Air (the last plane overhead, big, with today's count), a 5-day weather forecast (US National Weather Service), a smooth 20 fps radar-style sky map over an offline US map, sun and moon, a big clock, and stock and crypto prices.
+- **Touch:** swipe between screens; tap ⌂ to go back to the plane; tap ⚙ for Wi-Fi, display mode and appearance.
+- **Nine themes** (Classic, Airport board, Midnight, Drafting table, Sunset, High contrast, Ground control, Flight deck, Copperworks), each with light, dark or auto (dark after sunset), plus font and plane-style choices.
+- **Gift-friendly setup:** a phone-friendly settings page at `https://flighttracker.local`. Choose Wi-Fi on the touchscreen or use the temporary password and QR code on the setup card, and it can also take Wi-Fi details over Bluetooth with the free BerryLan app.
 - **Quiet hours** with a night clock, and an offline card if the receiver stops.
-- **No cloud:** data comes from your own receiver; routes come from the free adsbdb database.
+- **Cloud accounts are optional.** Data comes from your own receiver; routes come from the free adsbdb database.
 
 ## What you need
 
@@ -74,6 +79,6 @@ src/flightboard/
 
 ## Credits and license
 
-Free and open source under the **[MIT License](LICENSE)**: code, docs, manual and artwork. Use it, change it, give it away.
+Free and open source under the **[MIT License](LICENSE)**: code, docs, manual and artwork. Bundled fonts use the SIL Open Font License. Use it, change it, give it away.
 
 Airline names and liveries in the artwork belong to their owners, and this project isn't affiliated with any airline. Third-party services used at run time, and their terms, are listed in **[NOTICE.md](NOTICE.md)**.

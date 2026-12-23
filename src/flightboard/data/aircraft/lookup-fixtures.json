@@ -52,5 +52,713 @@
     "painted_airline": null,
     "registration": null,
     "expected_path": null
+  },
+  {
+    "type": "B06",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/B06.png"
+  },
+  {
+    "type": "EC35",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/EC35.png"
+  },
+  {
+    "type": "B429",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/B429.png"
+  },
+  {
+    "type": "R66",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/R66.png"
+  },
+  {
+    "type": "S76",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/S76.png"
+  },
+  {
+    "type": "A320",
+    "painted_airline": "AAY",
+    "registration": null,
+    "expected_path": "airlines/A320-AAY.png"
+  },
+  {
+    "type": "A109",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/A109.png"
+  },
+  {
+    "type": "A319",
+    "painted_airline": "AAY",
+    "registration": null,
+    "expected_path": "airlines/A319-AAY.png"
+  },
+  {
+    "type": "CRJ2",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/CRJ2.png"
+  },
+  {
+    "type": "B763",
+    "painted_airline": "FDX",
+    "registration": null,
+    "expected_path": "airlines/B763-FDX.png"
+  },
+  {
+    "type": "B712",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/B712.png"
+  },
+  {
+    "type": "B77W",
+    "painted_airline": "UAL",
+    "registration": null,
+    "expected_path": "airlines/B77W-UAL.png"
+  },
+  {
+    "type": "EC45",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/EC45.png"
+  },
+  {
+    "type": "E190",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/E190.png"
+  },
+  {
+    "type": "B738",
+    "painted_airline": "UAL",
+    "registration": null,
+    "expected_path": "airlines/B738-UAL.png"
+  },
+  {
+    "type": "BCS3",
+    "painted_airline": "MXY",
+    "registration": null,
+    "expected_path": "airlines/BCS3-MXY.png"
+  },
+  {
+    "type": "A139",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/A139.png"
+  },
+  {
+    "type": "E75S",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/E75S.png"
+  },
+  {
+    "type": "A320",
+    "painted_airline": "DAL",
+    "registration": null,
+    "expected_path": "airlines/A320-DAL.png"
+  },
+  {
+    "type": "B38M",
+    "painted_airline": "AAY",
+    "registration": null,
+    "expected_path": "airlines/B38M-AAY.png"
+  },
+  {
+    "type": "H500",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/H500.png"
+  },
+  {
+    "type": "B738",
+    "painted_airline": "AAL",
+    "registration": null,
+    "expected_path": "airlines/B738-AAL.png"
+  },
+  {
+    "type": "E290",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/E290.png"
+  },
+  {
+    "type": "R22",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/R22.png"
+  },
+  {
+    "type": "B712",
+    "painted_airline": "DAL",
+    "registration": null,
+    "expected_path": "airlines/B712-DAL.png"
+  },
+  {
+    "type": "B752",
+    "painted_airline": "UPS",
+    "registration": null,
+    "expected_path": "airlines/B752-UPS.png"
+  },
+  {
+    "type": "E195",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/E195.png"
+  },
+  {
+    "type": "A319",
+    "painted_airline": "DAL",
+    "registration": null,
+    "expected_path": "airlines/A319-DAL.png"
+  },
+  {
+    "type": "CRJ7",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/CRJ7.png"
+  },
+  {
+    "type": "B763",
+    "painted_airline": "UPS",
+    "registration": null,
+    "expected_path": "airlines/B763-UPS.png"
+  },
+  {
+    "type": "B788",
+    "painted_airline": "UAL",
+    "registration": null,
+    "expected_path": "airlines/B788-UAL.png"
+  },
+  {
+    "type": "E170",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/E170.png"
+  },
+  {
+    "type": "B77L",
+    "painted_airline": "FDX",
+    "registration": null,
+    "expected_path": "airlines/B77L-FDX.png"
+  },
+  {
+    "type": "B772",
+    "painted_airline": "UAL",
+    "registration": null,
+    "expected_path": "airlines/B772-UAL.png"
+  },
+  {
+    "type": "B37M",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/B37M.png"
+  },
+  {
+    "type": "B739",
+    "painted_airline": "UAL",
+    "registration": null,
+    "expected_path": "airlines/B739-UAL.png"
+  },
+  {
+    "type": "EXPL",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/EXPL.png"
+  },
+  {
+    "type": "EC30",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/EC30.png"
+  },
+  {
+    "type": "AS65",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/AS65.png"
+  },
+  {
+    "type": "EC55",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/EC55.png"
+  },
+  {
+    "type": "H160",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/H160.png"
+  },
+  {
+    "type": "EC20",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/EC20.png"
+  },
+  {
+    "type": "AS55",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/AS55.png"
+  },
+  {
+    "type": "B505",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/B505.png"
+  },
+  {
+    "type": "B412",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/B412.png"
+  },
+  {
+    "type": "B427",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/B427.png"
+  },
+  {
+    "type": "B06T",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/B06T.png"
+  },
+  {
+    "type": "A119",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/A119.png"
+  },
+  {
+    "type": "A169",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/A169.png"
+  },
+  {
+    "type": "S70",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/S70.png"
+  },
+  {
+    "type": "B762",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/B762.png"
+  },
+  {
+    "type": "A320",
+    "painted_airline": "UAL",
+    "registration": null,
+    "expected_path": "airlines/A320-UAL.png"
+  },
+  {
+    "type": "B764",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/B764.png"
+  },
+  {
+    "type": "B739",
+    "painted_airline": "DAL",
+    "registration": null,
+    "expected_path": "airlines/B739-DAL.png"
+  },
+  {
+    "type": "B38M",
+    "painted_airline": "AMX",
+    "registration": null,
+    "expected_path": "airlines/B38M-AMX.png"
+  },
+  {
+    "type": "B77L",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/B77L.png"
+  },
+  {
+    "type": "B788",
+    "painted_airline": "AAL",
+    "registration": null,
+    "expected_path": "airlines/B788-AAL.png"
+  },
+  {
+    "type": "B788",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/B788-unbranded.png"
+  },
+  {
+    "type": "B772",
+    "painted_airline": "AAL",
+    "registration": null,
+    "expected_path": "airlines/B772-AAL.png"
+  },
+  {
+    "type": "B78X",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/B78X-unbranded.png"
+  },
+  {
+    "type": "B788",
+    "painted_airline": "AMX",
+    "registration": null,
+    "expected_path": "airlines/B788-AMX.png"
+  },
+  {
+    "type": "B772",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "neutral/B772.png"
+  },
+  {
+    "type": "B789",
+    "painted_airline": "VIR",
+    "registration": null,
+    "expected_path": "airlines/B789-VIR.png"
+  },
+  {
+    "type": "A35K",
+    "painted_airline": "VIR",
+    "registration": null,
+    "expected_path": "airlines/A35K-VIR.png"
+  },
+  {
+    "type": "B738",
+    "painted_airline": "ASA",
+    "registration": null,
+    "expected_path": "airlines/B738-ASA.png"
+  },
+  {
+    "type": "C25A",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C25A.png"
+  },
+  {
+    "type": "C25B",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C25B.png"
+  },
+  {
+    "type": "C25C",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C25C.png"
+  },
+  {
+    "type": "C510",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C510.png"
+  },
+  {
+    "type": "C560",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C560.png"
+  },
+  {
+    "type": "C680",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C680.png"
+  },
+  {
+    "type": "C68A",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C68A.png"
+  },
+  {
+    "type": "C700",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C700.png"
+  },
+  {
+    "type": "E50P",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/E50P.png"
+  },
+  {
+    "type": "CL30",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/CL30.png"
+  },
+  {
+    "type": "CL35",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/CL35.png"
+  },
+  {
+    "type": "CL60",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/CL60.png"
+  },
+  {
+    "type": "GLF4",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/GLF4.png"
+  },
+  {
+    "type": "GLF5",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/GLF5.png"
+  },
+  {
+    "type": "GL5T",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/GL5T.png"
+  },
+  {
+    "type": "GLEX",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/GLEX.png"
+  },
+  {
+    "type": "LJ35",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/LJ35.png"
+  },
+  {
+    "type": "LJ45",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/LJ45.png"
+  },
+  {
+    "type": "LJ60",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/LJ60.png"
+  },
+  {
+    "type": "LJ75",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/LJ75.png"
+  },
+  {
+    "type": "FA7X",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/FA7X.png"
+  },
+  {
+    "type": "PC24",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/PC24.png"
+  },
+  {
+    "type": "AT72",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/AT72.png"
+  },
+  {
+    "type": "HDJT",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/HDJT.png"
+  },
+  {
+    "type": "P28B",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/P28B.png"
+  },
+  {
+    "type": "P28R",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/P28R.png"
+  },
+  {
+    "type": "PA32",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/PA32.png"
+  },
+  {
+    "type": "PA34",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/PA34.png"
+  },
+  {
+    "type": "PA44",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/PA44.png"
+  },
+  {
+    "type": "PA46",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/PA46.png"
+  },
+  {
+    "type": "SR20",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/SR20.png"
+  },
+  {
+    "type": "S22T",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/S22T.png"
+  },
+  {
+    "type": "BE35",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/BE35.png"
+  },
+  {
+    "type": "DA20",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/DA20.png"
+  },
+  {
+    "type": "RV7",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/RV7.png"
+  },
+  {
+    "type": "RV8",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/RV8.png"
+  },
+  {
+    "type": "AA5",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/AA5.png"
+  },
+  {
+    "type": "C150",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C150.png"
+  },
+  {
+    "type": "C152",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C152.png"
+  },
+  {
+    "type": "C206",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C206.png"
+  },
+  {
+    "type": "C210",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/C210.png"
+  },
+  {
+    "type": "P210",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/P210.png"
+  },
+  {
+    "type": "CH7A",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/CH7A.png"
+  },
+  {
+    "type": "PA18",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/PA18.png"
+  },
+  {
+    "type": "J3",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/J3.png"
+  },
+  {
+    "type": "BE20",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/BE20.png"
+  },
+  {
+    "type": "BE9L",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/BE9L.png"
+  },
+  {
+    "type": "TBM7",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/TBM7.png"
+  },
+  {
+    "type": "C130",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "military/C130.png"
+  },
+  {
+    "type": "H25B",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/H25B.png"
+  },
+  {
+    "type": "F2TH",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/F2TH.png"
+  },
+  {
+    "type": "M20T",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/M20T.png"
+  },
+  {
+    "type": "M20P",
+    "painted_airline": "ZZZ",
+    "registration": null,
+    "expected_path": "civilian/M20P.png"
   }
 ]

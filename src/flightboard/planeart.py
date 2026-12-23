@@ -5,12 +5,11 @@ The pack's manifest.json says how to choose, most specific first:
 2. Type + painted airline, e.g. "A21N|DAL|standard". The airline comes from the callsign
    prefix, so regional callsigns (SKW, RPA, ENY...) never match a mainline paint.
 3. The type's unbranded picture.
-4. Nothing: the caller falls back to the generated drawing (art.plane).
+4. Nothing: the caller can show the fallback UFO.
 Another airline's picture is never used as a stand-in.
 
-Every image is 439 px wide with the model name drawn in a bar underneath. The bar is
-erased on load (the card already shows the name), and pictures are only ever scaled
-down, never up.
+The images are 439 px wide with the model name drawn in a bar underneath. Cards
+that print the model name can hide the bar. Pictures only scale down.
 """
 
 from __future__ import annotations
@@ -30,6 +29,16 @@ def _manifest() -> dict:
         return json.loads((PACK / "manifest.json").read_text())
     except (OSError, ValueError):
         return {}
+
+
+@functools.lru_cache(maxsize=1)
+def _models() -> dict[str, str]:
+    return {a["path"]: a["model"] for a in _manifest().get("assets", []) if a.get("model")}
+
+
+def model_name(path: str) -> str | None:
+    """The name printed on the artwork, for flights with only a type code."""
+    return _models().get(path)
 
 
 def pick(type_code: str | None, callsign: str | None = None,
@@ -82,19 +91,30 @@ def strip_label(pic: Image.Image) -> Image.Image:
 
 
 @functools.lru_cache(maxsize=24)
-def _load(path: str) -> Image.Image:
-    return strip_label(Image.open(PACK / path).convert("RGBA"))
+def _load(path: str, hide_label: bool) -> Image.Image:
+    with Image.open(PACK / path) as source:
+        pic = source.convert("RGBA")
+    return strip_label(pic) if hide_label else pic
+
+
+def fit_size(size: tuple[int, int], max_w: int, max_h: int, *, max_scale: float = 1.0) -> tuple[int, int]:
+    w, h = size
+    scale = min(max_scale, max_w / w, max_h / h)
+    return max(1, round(w * scale)), max(1, round(h * scale))
+
+
+def available(path: str | None) -> bool:
+    """Whether a lookup matched an illustration that can actually be loaded."""
+    return path is not None and image(path, 1, 1) is not None
 
 
 @functools.lru_cache(maxsize=24)
-def image(path: str, max_w: int, max_h: int) -> Image.Image | None:
-    """The picture scaled to fit max_w x max_h (down only); None if the file won't load."""
+def image(path: str, max_w: int, max_h: int, *, hide_label: bool = False,
+          max_scale: float = 1.0) -> Image.Image | None:
+    """Fit the picture with bounded enlargement if requested, optionally hiding its model bar."""
     try:
-        pic = _load(path)
+        pic = _load(path, hide_label)
     except OSError:
         return None
-    s = min(1.0, max_w / pic.width, max_h / pic.height)
-    if s < 1.0:
-        pic = pic.resize((max(1, round(pic.width * s)), max(1, round(pic.height * s))),
-                         Image.Resampling.LANCZOS)
-    return pic
+    size = fit_size(pic.size, max_w, max_h, max_scale=max_scale)
+    return pic if size == pic.size else pic.resize(size, Image.Resampling.LANCZOS)

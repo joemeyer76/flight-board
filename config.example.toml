@@ -48,6 +48,22 @@ rotate_s = 30
 quiet_screen = ""       # "clock": show a clock in quiet hours (nice on the LCD); "": stay still
 touch = true            # LCD: swipe and tap with a USB touch panel
 
+# LCD only. The original photo files are never mirrored to the PNG output.
+mirror_png = false
+brightness = 100
+metric = false
+hour24 = false
+
 [quiet_hours]
 start = "23:00"
 end = "06:00"
+
+[photos]
+# LCD only. "board" for normal rotation, "flights" for photos interrupted by aircraft,
+# "only" for photos. Quiet hours take priority. See docs/FRAME.md.
+mode = "board"
+seconds = 30
+fit = "fill"             # fill or fit
+overlay = "clock"        # none, clock, weather
+shuffle = false
+fade = true

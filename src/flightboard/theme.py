@@ -11,6 +11,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 RGB = tuple[int, int, int]
+TEXT_SIZES = {"compact": 0.88, "standard": 1.0, "large": 1.12}
+DEFAULT_UFO_ROUTE = "your mom's house"
+UFO_ROUTE_LIMIT = 64
 
 
 @dataclass(frozen=True)
@@ -23,9 +26,11 @@ class Look:
     accent_fg: RGB     # text on the accent panel
     ink: RGB           # line-drawing planes
     header: RGB | None = None   # fixed header color; None = the airline's color
-    font: str = "inter"         # inter | condensed | mono
+    font: str = "inter"         # key in FONTS
     planes: str = "color"       # color | line | blueprint
     dark: bool = False
+    text_scale: float = 1.0
+    ufo_route: str = DEFAULT_UFO_ROUTE
 
 
 # name -> (label, light, dark)
@@ -63,9 +68,31 @@ THEMES: dict[str, tuple[str, Look, Look]] = {
                       (1, 1, 1), (0, 0, 0), header=(0, 0, 0)),
                  Look((0, 0, 0), (255, 255, 255), (220, 220, 220), (255, 230, 0), (255, 230, 0),
                       (1, 1, 1), (255, 255, 255), header=(0, 0, 0), dark=True)),
+    "ground-control": ("Ground control",
+                       Look((248, 247, 240), (25, 39, 38), (75, 96, 91), (32, 109, 96), (22, 82, 71),
+                            (247, 255, 250), (23, 81, 72), header=(24, 86, 76), font="atkinson"),
+                       Look((15, 27, 30), (232, 249, 243), (159, 183, 177), (41, 99, 88), (26, 65, 60),
+                            (237, 255, 248), (167, 230, 210), header=(28, 79, 72),
+                            font="atkinson", dark=True)),
+    "flight-deck": ("Flight deck",
+                    Look((233, 239, 246), (20, 37, 62), (72, 91, 114), (50, 95, 168), (32, 66, 130),
+                         (255, 255, 255), (39, 75, 136), header=(27, 55, 102), font="plex-condensed"),
+                    Look((22, 27, 36), (237, 244, 254), (160, 180, 206), (125, 181, 222), (92, 144, 193),
+                         (12, 27, 46), (167, 211, 245), header=(37, 60, 89),
+                         font="plex-condensed", dark=True)),
+    "copperworks": ("Copperworks",
+                    Look((249, 240, 222), (51, 36, 28), (105, 78, 59), (60, 111, 101), (41, 82, 75),
+                         (255, 250, 233), (91, 55, 37), header=(91, 54, 36), font="plex-sans"),
+                    Look((32, 28, 27), (252, 235, 211), (194, 166, 140), (204, 154, 94), (169, 112, 66),
+                         (34, 22, 16), (235, 185, 126), header=(96, 59, 38), font="plex-sans", dark=True)),
 }
 MODES = ("light", "dark", "auto")
-FONTS = {"inter": "Inter", "condensed": "Condensed (signage)", "mono": "Split-flap (mono)"}
+FONTS = {
+    "inter": "Inter", "condensed": "Condensed (signage)", "mono": "Split-flap (mono)",
+    "atkinson": "Atkinson Hyperlegible", "plex-condensed": "IBM Plex Sans Condensed",
+    "plex-sans": "IBM Plex Sans", "source-sans": "Source Sans 3",
+    "dm-sans": "DM Sans", "poppins": "Poppins",
+}
 PLANES = {"color": "Airline colors", "line": "Line drawing", "blueprint": "Blueprint"}
 
 
@@ -98,13 +125,22 @@ def is_dark(mode: str, now: datetime | None = None, lat: float | None = None,
     return not (s.sunrise <= now <= s.sunset)
 
 
+def ufo_route(value: str | None) -> str:
+    if not isinstance(value, str):
+        return DEFAULT_UFO_ROUTE
+    return " ".join(value.split())[:UFO_ROUTE_LIMIT].rstrip() or DEFAULT_UFO_ROUTE
+
+
 def resolve(appearance: dict, now: datetime | None = None, lat: float | None = None,
             lon: float | None = None) -> Look:
     """The Look to draw with, from the [appearance] settings."""
     name = appearance.get("theme", "classic")
     _, light, dark = THEMES.get(name, THEMES["classic"])
     look = dark if is_dark(appearance.get("mode", "light"), now, lat, lon) else light
-    changes = {}
+    changes = {
+        "text_scale": TEXT_SIZES.get(appearance.get("text_size"), 1.0),
+        "ufo_route": ufo_route(appearance.get("ufo_route")),
+    }
     for key in ("bg", "fg", "accent"):
         c = hex_rgb(appearance.get(key))
         if c:
@@ -117,7 +153,7 @@ def resolve(appearance: dict, now: datetime | None = None, lat: float | None = N
         changes["font"] = appearance["font"]
     if appearance.get("planes") in PLANES:
         changes["planes"] = appearance["planes"]
-    return replace(look, **changes) if changes else look
+    return replace(look, **changes)
 
 
 def _readable(bg: RGB) -> RGB:

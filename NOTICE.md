@@ -2,7 +2,11 @@
 
 ## License
 
-Everything in this repository (code, documentation, the user manual and the illustrated aircraft pack in `src/flightboard/data/aircraft`) is released under the MIT License; see [LICENSE](LICENSE).
+Except for the fonts listed below, everything in this repository (code, documentation, the user manual and the illustrated aircraft pack in `src/flightboard/data/aircraft`) is released under the MIT License; see [LICENSE](LICENSE).
+
+## Fonts
+
+Bundled fonts are distributed under the SIL Open Font License. See [font sources](src/flightboard/data/fonts/README.txt) and the OFL.txt file in each font directory.
 
 ## The aircraft illustrations
 

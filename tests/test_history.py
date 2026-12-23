@@ -1,7 +1,7 @@
 from dataclasses import replace
 
-from flightboard import panels
-from flightboard.model import Flight
+from flightboard import panels, render
+from flightboard.model import SAMPLE, Flight
 from flightboard.render import render_flight
 from test_stage1 import ac, make_board
 
@@ -72,3 +72,59 @@ def test_history_card_renders():
     for seen in (now - timedelta(minutes=20), now - timedelta(days=1)):
         img = render_flight(p, f, now, seen_at=seen, page=(2, 10))
         assert img.size == (p.width, p.height)
+
+
+def test_lcd_departure_replaces_live_until_idle(tmp_path, monkeypatch):
+    b, src, display, now = make_board(tmp_path)
+    display.panel = panels.get("lcd_hdmi")
+    b.cfg = replace(b.cfg, display=replace(b.cfg.display, min_refresh_s=0, empty_after_s=60,
+                                           screens=("summary",)))
+    calls = []
+
+    def capture(*args, **kwargs):
+        calls.append(kwargs)
+        return render_flight(*args, **kwargs)
+
+    monkeypatch.setattr("flightboard.app.render_flight", capture)
+    src.planes = [ac("abc123", 0.01)]
+    b.step()
+    now[0] += 10
+    src.planes = [ac("abc123", 0.01, alt=8100)]
+    b.step()
+    last_seen = now[0]
+    src.planes = []
+    now[0] += 5
+    assert b.step().altitude_ft == 8100
+    assert b.screen == ("last", "abc123")
+    assert calls[-1]["planes_today"] == 1
+    assert calls[-1]["seen_at"].timestamp() == last_seen
+    now[0] += 59
+    assert b.step() is None
+    now[0] += 1
+    b.step()
+    assert b.screen[0] == "summary"
+
+
+def test_lcd_past_cards_share_smaller_art_and_replace_live_stats(monkeypatch):
+    from datetime import datetime
+
+    panel = panels.get("lcd_hdmi")
+    now = datetime(2026, 12, 9, 13, 5)
+    seen = now.replace(minute=4)
+    monkeypatch.setattr(render, "HOME_BUTTON", True)
+    boxes, labels = [], []
+    monkeypatch.setattr(render, "_plane", lambda d, p, f, box, *a, **kw: boxes.append(box))
+    monkeypatch.setattr(render, "_text", lambda d, xy, value, *a, **kw: labels.append(value))
+    render_flight(panel, SAMPLE, now)
+    for extra, title, value in [({"planes_today": 37}, "just passed", "37"),
+                                ({"page": (2, 10)}, "earlier flight", "2 of 10")]:
+        labels.clear()
+        render_flight(panel, SAMPLE, now, seen_at=seen, **extra)
+        assert {title, value, "last altitude", "8,400 ft", "seen at"} <= set(labels)
+        assert labels.count("1:04 PM") == 1
+        assert not {"speed", "distance", "overhead now"}.intersection(labels)
+    live, last, history = boxes
+    assert last == history
+    for axis in (0, 1):
+        assert abs(last[axis] + last[axis+2] - live[axis] - live[axis+2]) < 0.01
+        assert abs(last[axis+2] - last[axis] - 0.9 * (live[axis+2] - live[axis])) < 0.01

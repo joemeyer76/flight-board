@@ -108,12 +108,13 @@ class Touch:
                     pressed = val > 0 if typ == EV_KEY else val >= 0
                     if pressed and not down:
                         down, start = True, None
+                        began = time.monotonic()
                     elif not pressed and down:
                         down = False
                         if start:
                             g = classify(*start, x, y, width, height)
                             if g == "tap":
-                                self.events.put(("tap", x / width, y / height))
+                                self.events.put(("hold" if time.monotonic() - began >= .8 else "tap", x / width, y / height))
                             elif g:
                                 self.events.put(g)
                 elif typ == 0 and down and start is None:  # first full report of a touch

@@ -36,7 +36,7 @@ def _base(panel: Panel, top_c, bot_c, title: str, now: datetime, page: tuple[int
     u = H / 480
     img = art.vgradient((W, H), top_c, bot_c).convert("RGB")
     d = ImageDraw.Draw(img)
-    top = r._header(d, panel, u, None, title, f"{now.strftime('%a %b %-d')} · {r._clock(now)}",
+    top = r._header(d, panel, u, None, title.lower(), f"{now.strftime('%a %b %-d')} · {r._clock(now)}",
                     24 * u)
     _dots(d, panel, u, *page)
     return img, d, u, top
@@ -135,7 +135,7 @@ def render_week(panel: Panel, w, now: datetime, page=(2, 4)) -> Image.Image:
         cy = top + 16 * u + row * (i + 0.5)
         r._text(d, (pad + 10 * u, cy), "Today" if i == 0 and day.name != "Tonight" else day.name,
                 r._font(22 * u, True), WHITE, "lm", bold=True)
-        r._weather_icon(d, panel, day.sky, pad + 130 * u, cy, min(40 * u, row * 0.8))
+        r._forecast_icon(d, day.sky, pad + 130 * u, cy, min(40 * u, row * 0.8))
         txt = day.text
         tx0 = pad + 166 * u
         room = (bx0 - 118 * u) - tx0              # stop before the rain % column
@@ -253,7 +253,7 @@ def moon_phases(now: datetime, count: int = 4) -> list[tuple[str, datetime, floa
 def render_moon(panel: Panel, now: datetime, page=(2, 3)) -> Image.Image:
     """Tonight's moon, big, and the next four phases with their dates."""
     now = now if now.tzinfo else now.astimezone()
-    img, d, u, top = _base(panel, (10, 16, 40), (34, 44, 86), "Moon Phases", now, page)
+    img, d, u, top = _base(panel, *r.SKY_GRADIENTS["night"], "Moon Phases", now, page)
     art.stars(img, 90, seed=now.toordinal(), bottom=0.6)
     d = ImageDraw.Draw(img)
     W, H = panel.width, panel.height
@@ -315,7 +315,7 @@ def render_daylight(panel: Panel, lat: float, lon: float, now: datetime, page=(3
     """Hours of daylight through the year, today marked, and how fast it's changing."""
     now = now if now.tzinfo else now.astimezone()
     tz = now.tzinfo
-    img, d, u, top = _base(panel, (40, 104, 180), (120, 176, 228), "Daylight", now, page)
+    img, d, u, top = _base(panel, *r.SKY_GRADIENTS["day"], "Daylight", now, page)
     W, H = panel.width, panel.height
     pad = 24 * u
     year = now.year

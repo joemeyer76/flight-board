@@ -10,10 +10,11 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["pillow>=10.1", "qrcode>=7"]
+dependencies = ["pillow>=10.1", "qrcode>=7", "cryptography>=43"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+photos = ["pillow-heif>=0.20"]
 
 [project.scripts]
 flightboard = "flightboard.cli:main"
@@ -27,5 +28,6 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-flightboard = ["data/*.gz", "data/aircraft/*.json", "data/aircraft/*.txt",
+flightboard = ["data/fonts/*.txt", "data/fonts/*/*.ttf", "data/fonts/*/OFL.txt",
+               "data/*.gz", "data/*.png", "data/aircraft/*.json", "data/aircraft/*.txt",
                "data/aircraft/*/*.png"]

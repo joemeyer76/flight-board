@@ -84,10 +84,11 @@ def load() -> USMap | None:
         return None
 
 
-def projector(lat0: float, lon0: float, radius_mi: float, r_px: float, cx: float, cy: float):
+def projector(lat0: float, lon0: float, radius_mi: float, r_px: float, cx: float, cy: float,
+              *, scale: tuple[float, float] = (1.0, 1.0)):
     """lat/lon → pixel, flat-earth around the center (fine at a few dozen miles)."""
-    kx = r_px / radius_mi * MI_PER_DEG_LAT * math.cos(math.radians(lat0))
-    ky = r_px / radius_mi * MI_PER_DEG_LAT
+    kx = r_px / radius_mi * MI_PER_DEG_LAT * math.cos(math.radians(lat0)) * scale[0]
+    ky = r_px / radius_mi * MI_PER_DEG_LAT * scale[1]
 
     def proj(lon: float, lat: float) -> tuple[float, float]:
         return cx + (lon - lon0) * kx, cy - (lat - lat0) * ky

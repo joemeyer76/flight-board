@@ -58,8 +58,8 @@ class WaveshareDisplay:
         self.panel = panel
         self.png = PngDisplay(panel, also_png) if also_png else None
 
-    def show(self, img: Image.Image) -> None:
-        if self.png:
+    def show(self, img: Image.Image, save_png: bool=True) -> None:
+        if self.png and save_png:
             self.png.show(img)
         frame = quantize(img, self.panel)
         self.epd.init()
@@ -132,6 +132,28 @@ def led_look(img: Image.Image, out_size: tuple[int, int], columns: int = 192,
     return canvas
 
 
+def _pixel_aspect(size: tuple[int, int], drm: Path = Path("/sys/class/drm")) -> float:
+    """Read the physical width/height of one pixel from the active display's EDID timing."""
+    try:
+        active = [p for p in drm.glob("card*-HDMI-*") if (p / "enabled").read_text().strip() == "enabled"]
+        edid = (active[0] / "edid").read_bytes() if len(active) == 1 else b""
+    except OSError:
+        return 1.0
+    if len(edid) < 128 or not edid.startswith(b"\x00\xff\xff\xff\xff\xff\xff\x00") or sum(edid[:128]) % 256:
+        return 1.0
+    for offset in range(54, 126, 18):
+        timing = edid[offset:offset + 18]
+        if timing[:2] == b"\0\0":
+            continue
+        w = timing[2] + ((timing[4] & 0xf0) << 4)
+        h = timing[5] + ((timing[7] & 0xf0) << 4)
+        mm_w = timing[12] + ((timing[14] & 0xf0) << 4)
+        mm_h = timing[13] + ((timing[14] & 0x0f) << 8)
+        if (w, h) == size and mm_w and mm_h:
+            return (mm_w * h) / (mm_h * w)
+    return 1.0
+
+
 class FramebufferDisplay:
     """HDMI LCD via the Linux framebuffer (/dev/fb0): no desktop or extra libraries.
 
@@ -156,10 +178,14 @@ class FramebufferDisplay:
             w, h, self.bpp = panel.width, panel.height, 32
             self.stride = w * 4
         self.size = (w, h)
+        self.pixel_aspect = _pixel_aspect(self.size) if self.style == "card" and sysfs.exists() else 1.0
 
     def frame_bytes(self, img: Image.Image) -> bytes:
         w, h = self.size
         img = img.convert("RGB")
+        if getattr(self,"brightness",100)<100:
+            from PIL import ImageEnhance
+            img=ImageEnhance.Brightness(img).enhance(self.brightness/100)
         if self.style == "led":
             img = led_look(img, (w, h), self.led_columns)
         if img.size == (w, h):   # drawn at the screen's own size: sharpest, no resize
@@ -230,6 +256,6 @@ def make(cfg: DisplayConfig, panel: Panel) -> Display:
     if cfg.backend == "waveshare":
         return WaveshareDisplay(panel, cfg.driver_dir, cfg.png_path)
     if cfg.backend == "lcd":
-        return FramebufferDisplay(panel, Path(cfg.framebuffer), cfg.png_path,
+        return FramebufferDisplay(panel, Path(cfg.framebuffer), cfg.png_path if cfg.mirror_png else None,
                                   cfg.style, cfg.led_columns)
     raise ValueError(f"unknown display backend {cfg.backend!r} (png | waveshare | lcd)")

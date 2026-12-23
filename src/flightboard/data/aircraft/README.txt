@@ -1,7 +1,9 @@
-BOLD-INK FLIGHT TRACKER ART • INITIAL COVERAGE
-90 airline-painted images, 18 unbranded airliner fallbacks, 20 civilian types, 21 unarmed military aircraft.
+BOLD-INK FLIGHT TRACKER ART
+116 airline-painted images, 33 unbranded airliner fallbacks, 96 civilian types, 22 unarmed military aircraft.
 
-Every PNG is 439px wide and RGBA with a model label. That is approximately 3 inches if 1024 pixels span 7 active inches. Transparent PNGs can be composited on the tracker without resampling in that layout.
+The December 2026 expansion added 118 original illustrations made with the built-in image generator. Each addition has an entry in manifest.json.
+
+Each 439px-wide RGBA PNG includes a model nameplate. The flight card and In the Air hide it when the screen displays the model name and keep it when the screen has only a type code.
 
 HOW TO PICK THE ART
 1. If a reliable source or locally verified override identifies an exact paint scheme by registration or Mode S address, use that asset and check that the type still matches. Repaints, leases and reassignments can change this association.

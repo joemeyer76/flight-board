@@ -45,17 +45,25 @@ def alt_color(alt: int | None) -> tuple:
 
 
 class RadarView:
-    def __init__(self, panel: Panel, lat: float, lon: float, range_mi: float = 25):
+    def __init__(self, panel: Panel, lat: float, lon: float, range_mi: float = 25, *,
+                 pixel_aspect: float = 1.0):
         self.panel, self.lat, self.lon, self.range_mi = panel, lat, lon, range_mi
-        W, H = panel.width, panel.height
+        H = panel.height
         self.u = u = H / 480
         self.top = 72 * u
         pad = 14 * u
         self.R = (H - self.top - 2 * pad) / 2
-        self.cx, self.cy = pad + self.R + 6 * u, self.top + pad + self.R
-        self.proj = usmap.projector(lat, lon, range_mi, self.R, self.cx, self.cy)
+        # Shorten the axis with longer physical pixels so the range rings stay round.
+        self.sx, self.sy = min(1.0, 1 / pixel_aspect), min(1.0, pixel_aspect)
+        self.rx, self.ry = self.R * self.sx, self.R * self.sy
+        self.scope_size = (max(1, round(2 * self.rx)), max(1, round(2 * self.ry)))
+        self.cx, self.cy = pad + self.rx + 6 * u, self.top + pad + self.R
+        self.proj = usmap.projector(lat, lon, range_mi, self.R, self.cx, self.cy,
+                                    scale=(self.sx, self.sy))
         self._map = usmap.render_circle(lat, lon, range_mi, round(2 * self.R),
                                         r._font(round(14 * u)))
+        if self._map.size != self.scope_size:
+            self._map = self._map.resize(self.scope_size, Image.Resampling.LANCZOS)
         self._sweep_half = self._make_sweep(round(self.R))   # rotated at half size (soft)
         self.base: Image.Image | None = None
         self.planes: list = []
@@ -103,25 +111,25 @@ class RadarView:
         d = ImageDraw.Draw(img)
         inside = [p for p in self.planes if p[0] <= self.range_mi]
         n = len(inside)
-        r._header(d, self.panel, u, (0, 0, 0), "Sky map",
+        r._header(d, self.panel, u, (0, 0, 0), "sky map",
                   f"{n} plane{'s' if n != 1 else ''} · {r._clock(now)}", 16 * u, h=72)
-        R, cx, cy = self.R, self.cx, self.cy
-        img.paste(self._map, (round(cx - R), round(cy - R)), self._map)
+        rx, ry, cx, cy = self.rx, self.ry, self.cx, self.cy
+        img.paste(self._map, (round(cx - rx), round(cy - ry)), self._map)
         lw = max(1, round(u))
         for frac in (1 / 3, 2 / 3, 1):
-            rr = R * frac
-            d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=RING, width=lw)
-            d.text((cx + 4 * u, cy - rr + 3 * u), f"{self.range_mi * frac:.0f} mi",
+            dx, dy = rx * frac, ry * frac
+            d.ellipse([cx - dx, cy - dy, cx + dx, cy + dy], outline=RING, width=lw)
+            d.text((cx + 4 * u, cy - dy + 3 * u), f"{self.range_mi * frac:.0f} mi",
                    font=r._font(13 * u), fill=RING_TEXT)
-        d.line([cx, cy - R, cx, cy + R], fill=RING, width=1)
-        d.line([cx - R, cy, cx + R, cy], fill=RING, width=1)
-        d.text((cx, cy - R - 2 * u), "N", font=r._font(17 * u, True), fill=RING_TEXT, anchor="md")
+        d.line([cx, cy - ry, cx, cy + ry], fill=RING, width=1)
+        d.line([cx - rx, cy, cx + rx, cy], fill=RING, width=1)
+        d.text((cx, cy - ry - 2 * u), "N", font=r._font(17 * u, True), fill=RING_TEXT, anchor="md")
         hr = 6 * u
         d.polygon([(cx, cy - hr), (cx + hr, cy), (cx, cy + hr), (cx - hr, cy)],
                   fill=(255, 230, 80), outline=BG)
 
         # Side list.
-        x = cx + R + 26 * u
+        x = cx + rx + 26 * u
         room = W - x - 16 * u
         y = self.top + 14 * u
         d.text((x, y), "NEAREST", font=r._font(17 * u, True), fill=DIM)
@@ -169,9 +177,9 @@ class RadarView:
     @property
     def map_box(self) -> tuple[int, int, int, int]:
         """The screen area that changes from frame to frame."""
-        R, cx, cy = self.R, self.cx, self.cy
-        return (max(0, int(cx - R - 20 * self.u)), max(0, int(cy - R - 4)),
-                min(self.panel.width, int(cx + R + 4)), min(self.panel.height, int(cy + R + 4)))
+        rx, ry, cx, cy = self.rx, self.ry, self.cx, self.cy
+        return (max(0, int(cx - rx - 20 * self.u)), max(0, int(cy - ry - 4)),
+                min(self.panel.width, int(cx + rx + 4)), min(self.panel.height, int(cy + ry + 4)))
 
     def _pos(self, a, t: float) -> tuple[float, float]:
         """(lon, lat) where plane a is drawn at time t: dead reckoning plus any blend."""
@@ -208,8 +216,8 @@ class RadarView:
         trk = math.radians(trk_deg)
         pts = []
         for frac, ang in ((1.0, 0.0), (0.65, 2.45), (0.25, math.pi), (0.65, -2.45)):
-            pts.append(((fx + sz * frac * math.sin(trk + ang)) * S,
-                        (fy - sz * frac * math.cos(trk + ang)) * S))
+            pts.append(((fx + sz * self.sx * frac * math.sin(trk + ang)) * S,
+                        (fy - sz * self.sy * frac * math.cos(trk + ang)) * S))
         ImageDraw.Draw(m).polygon(pts, fill=255)
         m = m.resize((n, n), Image.Resampling.BOX)
         self._frame_img.paste(Image.new("RGB", (n, n), col), (ox, oy), m)
@@ -223,31 +231,32 @@ class RadarView:
         steps = round(360 / SWEEP_STEP)
         step = round(t / FRAME_S) % steps             # exactly one step per 20 fps frame
         sweep_deg = step * SWEEP_STEP
-        D = round(2 * R)
-        wedge = self._sweep(step).resize((D, D), Image.Resampling.BILINEAR)
-        img.paste(wedge, (round(cx - R), round(cy - R)), wedge)
+        wedge = self._sweep(step).resize(self.scope_size, Image.Resampling.BILINEAR)
+        img.paste(wedge, (round(cx - self.rx), round(cy - self.ry)), wedge)
         d = ImageDraw.Draw(img)
         labels = []                               # placed after the planes, nearest first
         for dist, brg, a in reversed(self.planes):
             lon, lat = self._pos(a, t)
             px, py = self.proj(lon, lat)
-            if (px - cx) ** 2 + (py - cy) ** 2 > R * R:
+            dx, dy = (px - cx) / self.sx, (py - cy) / self.sy
+            if dx * dx + dy * dy > R * R:
                 continue
             # Brightest just after the sweep passes this bearing, fading over one turn.
-            bearing = math.degrees(math.atan2(px - cx, cy - py)) % 360
+            bearing = math.degrees(math.atan2(dx, -dy)) % 360
             since = (sweep_deg - bearing) % 360 / 360
             glow = 0.45 + 0.55 * (1 - since) ** 1.5
             col = tuple(int(c * glow) for c in alt_color(a.altitude_ft))
             for i, (tlon, tlat) in enumerate(self.trails.get(a.hex, [])[:-1]):
                 tx, ty = self.proj(tlon, tlat)
-                rr = 1.5 * u
-                d.ellipse([tx - rr, ty - rr, tx + rr, ty + rr], fill=tuple(c // 2 for c in col))
+                txr, tyr = 1.5 * u * self.sx, 1.5 * u * self.sy
+                d.ellipse([tx - txr, ty - tyr, tx + txr, ty + tyr], fill=tuple(c // 2 for c in col))
             big = a.hex == self.highlight
             sz = (12 if big else 9) * u
             self._sprite(px, py, a.track_deg or 0, sz, col)
             if big:
-                rr = 17 * u
-                d.ellipse([px - rr, py - rr, px + rr, py + rr], outline=SWEEP, width=max(1, round(2 * u)))
+                pxr, pyr = 17 * u * self.sx, 17 * u * self.sy
+                d.ellipse([px - pxr, py - pyr, px + pxr, py + pyr],
+                          outline=SWEEP, width=max(1, round(2 * u)))
             if a.callsign and (dist < self.range_mi * 0.7 or big):
                 labels.append((not big, dist, px, py, a.callsign.strip(), big,
                                tuple(int(c * glow) for c in TEXT)))

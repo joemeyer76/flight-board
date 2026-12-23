@@ -78,14 +78,15 @@
   </div>
   <div class="hero"><img src="img/flight.png" alt="The flight card"></div>
   <div class="band"></div>
-  <div class="foot">Flight Board · free and open source (MIT)</div>
+  <div class="foot">Made by hand · Christmas 2026</div>
 </div>
 
 <section>
   <h2>Welcome</h2>
   <p class="lede">Planes fly over all day. Now you'll know who they are.</p>
   <p>Your Flight Board listens for the radio signals that airliners, private jets and helicopters send out as they fly. When one passes near your home, the board shows its flight number, route, a picture of the aircraft, and its height, speed and distance. When the sky is empty it shows other things: the last plane it saw and today's count, the weather, a live sky map, the sun and moon, a clock and the markets.</p>
-  <p>It has its own antenna and receiver, so it doesn't depend on an app. There's <b>no subscription, no account and nothing to log in to</b>. Plug it in and it works.</p>
+  <p>Flight tracking and phone uploads work without a subscription. Pair your browser to change settings. Optional cloud photo providers may ask you to sign in.</p>
+  <p><a href="../Flight-Board-User-Manual.pdf">Download the printable home edition, updated December 22, 2026</a></p>
 
   <h3>In this manual</h3>
   <ul class="toc">
@@ -98,6 +99,7 @@
     <li><span class="n">7</span>Moving house</li>
     <li><span class="n">8</span>Troubleshooting</li>
     <li><span class="n">9</span>Care and good to know</li>
+    <li><span class="n">10</span>Photo frame</li>
   </ul>
 
   <div class="tip"><b>At night</b>During quiet hours (normally 11 pm to 6 am) the board stops showing planes and shows a big clock instead. You can change the hours, or the look, from your phone (section 5).</div>
@@ -133,7 +135,7 @@
   <div class="gesture">
     <div class="card">
       <h3>Swipe left or right</h3>
-      <p>Moves to the next or previous screen: the plane overhead (if there is one), Clear Skies, weather, sky map, sun and moon, and any others you've turned on.</p>
+      <p>Moves to the next or previous screen: the plane overhead (if there is one), In the Air, weather, sky map, sun and moon, and any others you've turned on.</p>
       <p class="small">The board keeps the screen you picked for about a minute and a half, then goes back to choosing on its own.</p>
     </div>
     <div class="card">
@@ -142,10 +144,10 @@
     </div>
     <div class="card">
       <h3>Gear button ⚙</h3>
-      <p>Just left of the house. Opens the <b>Appearance</b> menu to change the theme, light or dark, the font and the plane pictures. See section 6.</p>
+      <p>Tap the gear for <b>Quick settings</b>. Choose a display mode, change the appearance or connect to Wi-Fi.</p>
     </div>
   </div>
-
+  <p>Tap a flight for details or tap the clock to switch styles. Hold a screen to pin it for five minutes. Tap Home to resume automatic display.</p>
   <h3>What it does on its own</h3>
   <ul>
     <li>When a plane comes within range, it <b>takes over the screen</b> automatically. If you've just swiped to something else, the plane waits until your minute and a half is up.</li>
@@ -174,9 +176,8 @@
     <img src="img/flight.png" alt="">
     <div>
       <h3>A plane overhead</h3>
-      <p>The <b>top band</b> shows the flight number and airline, in the airline's color.</p>
-      <p>The <b>middle</b> shows where it's flying <b>from → to</b> (airport codes and cities) with a picture of the aircraft, painted in its airline's colors when the board knows them.</p>
-      <p>The <b>yellow panel</b> shows the aircraft model, its <b>altitude</b>, <b>speed</b> (in knots) and how far away it is, and in which direction.</p>
+      <p>The flight number and airline appear beside the aircraft illustration. The route shows the departure and arrival airports when available.</p>
+      <p>Read the bottom row for altitude, speed, distance and direction. Tap the card for more details.</p>
     </div>
   </div>
 
@@ -191,9 +192,9 @@
   <div class="screen">
     <img src="img/summary.png" alt="">
     <div>
-      <h3>Clear Skies</h3>
+      <h3>In the Air</h3>
       <p>The <b>last plane</b> that passed overhead, with its flight, airline, route and the time it went over.</p>
-      <p>Along the bottom: <b>how many planes</b> have passed today, the busiest airline, the two before the last one, and the small <b>Settings</b> code, which opens the settings page when you point a phone camera at it.</p>
+      <p>Check today’s plane count. To open settings, use the dashboard address in section 5.</p>
     </div>
   </div>
 
@@ -241,7 +242,7 @@
     <img src="img/setup.png" alt="">
     <div>
       <h3>Wi-Fi setup</h3>
-      <p>The board can't find a Wi-Fi network it knows. Follow the steps on screen, or section 4 of this manual.</p>
+      <p>The board can't find a Wi-Fi network it knows. The password and code pictured here are examples. Use the ones on your board. Follow the steps on screen, or section 4 of this manual.</p>
     </div>
   </div>
 
@@ -256,43 +257,28 @@
 
 <section>
   <h2><span class="num">4</span>Connecting to Wi-Fi</h2>
-  <p class="lede">Two ways to tell the board your Wi-Fi password. Use whichever is easier.</p>
-
-  <p>Whenever the board can't find a Wi-Fi network it knows (the first time you plug it in, or after you move or change your router), it shows the <b>Wi-Fi setup</b> card within about two minutes.</p>
-
-  <h3>Way 1: the board's own setup network (any phone)</h3>
-  <ol class="steps">
-    <li>On your phone, open <b>Wi-Fi settings</b> and join the network <b>FlightBoard-Setup</b>. There's no password. Or just point your camera at the QR code on the screen.</li>
-    <li>Your phone may say this network has no internet. That's expected; choose to stay connected.</li>
-    <li>Open a web browser and go to <span class="mono">http://10.42.0.1</span>. A setup page may pop up on its own.</li>
-    <li>Under <b>Step 1: connect to your Wi-Fi</b> at the top of the page, pick your home network, type its password and tap <b>Connect</b>. Set your location afterwards, once the board is online.</li>
-    <li>Your phone drops off FlightBoard-Setup and goes back to your usual Wi-Fi. Within a minute or two, the board goes back to showing planes.</li>
+  <h3>On the touchscreen</h3>
+  <ol>
+    <li>Tap the gear and choose <b>Wi-Fi</b>, or tap <b>Choose Wi-Fi</b> on the setup card.</li>
+    <li>Select your network. Tap <b>Symbols</b> for punctuation when typing a password. Tap <b>Connect</b>.</li>
+    <li>For a hidden network, enter its name and choose Open or Personal password. Tap <b>Done</b> once connected.</li>
+  </ol>
+  <p>Tap Refresh to scan again. The touchscreen supports open and personal-password networks. While the setup hotspot is active the list may show an earlier scan.</p>
+  <h3>From a phone</h3>
+  <ol>
+    <li>Scan the join code or use the temporary password on the display to join <b>FlightBoard-Setup</b>. Stay connected if your phone reports no internet.</li>
+    <li>Open the HTTPS address on the board, normally <b>https://10.42.0.1</b>. If a certificate warning appears, ask the owner to verify the certificate before continuing.</li>
+    <li>Enter the pairing code shown on the board. Choose your home network, enter its password and tap <b>Connect</b>.</li>
+    <li>Reconnect your phone to your home Wi-Fi. If the board fails to join, check the password and signal and retry when the hotspot returns.</li>
   </ol>
 
-  <h3>Way 2: the BerryLan app (Bluetooth)</h3>
-  <ol class="steps">
-    <li>Install the free <b>BerryLan</b> app from the App Store or Google Play.</li>
-    <li>Stand near the board, open BerryLan and pick <b>Flights</b> from the list.</li>
-    <li>Pick your home network, type its password and tap <b>Connect</b>.</li>
-  </ol>
-  <p class="small">Flights only appears in BerryLan while the board has no Wi-Fi, so nobody nearby can change its settings while it's connected.</p>
-
-  <div class="tip"><b>Wrong password?</b>No harm done. After a minute or two, FlightBoard-Setup comes back so you can try again.</div>
-  <div class="tip"><b>Router was just off?</b>If your internet goes down for a while, the board may switch to setup mode. Every 15 minutes it checks whether your usual network is back and reconnects on its own. You don't need to do anything.</div>
-
-  <p class="small">The board still hears planes without Wi-Fi, because its antenna picks them up directly. Wi-Fi is used to look up each plane's route and airline, the weather and markets, and to keep the clock right.</p>
 </section>
 
 <section class="settings">
   <h2><span class="num">5</span>Settings</h2>
-  <p class="lede">Change everything from any phone or computer on your Wi-Fi.</p>
-
-  <h3>Opening the settings page</h3>
-  <ul>
-    <li>Point your phone camera at the <b>Settings</b> code on the Clear Skies screen, <b>or</b></li>
-    <li>Type <span class="mono">http://flighttracker.local</span> into a browser on a device connected to the same Wi-Fi.</li>
-  </ul>
-  <p>There's no password or account. Only devices on your own Wi-Fi can reach it. After you save, the board updates within about a minute.</p>
+  <h3>Pair your browser</h3>
+  <p>On the same Wi-Fi as the board, open <b>https://flighttracker.local</b> or the address shown on the display. Stop if you see a certificate warning and ask the owner to verify it.</p>
+  <p>Choose <b>Show code on board</b> and enter the six digits within two minutes. Paired browsers can view photos and change settings. On a shared device choose <b>System → Unpair this phone</b> when finished.</p>
 
   <div class="card">
     <h3 style="margin-top:0">Where is the board?</h3>
@@ -305,7 +291,7 @@
   </div>
   <div class="card">
     <h3 style="margin-top:0">Screens</h3>
-    <p>Tick the screens to show when the sky is empty: <b>Clear Skies</b>, <b>Weather</b>, <b>Sky map</b>, <b>Sun &amp; Moon</b>, <b>Markets</b> and <b>Clock</b>. Choose whether they rotate on their own and how many seconds each one stays up. With rotation off, the board stays on whichever screen you swipe to.</p>
+    <p>Tick the screens to show when the sky is empty: <b>In the Air</b>, <b>Weather</b>, <b>Sky map</b>, <b>Sun &amp; Moon</b>, <b>Markets</b> and <b>Clock</b>. Choose whether they rotate on their own and how many seconds each one stays up. With rotation off, the board stays on whichever screen you swipe to.</p>
   </div>
   <div class="card">
     <h3 style="margin-top:0">Markets</h3>
@@ -334,16 +320,17 @@
 
   <table class="themes">
     <tr><th>Setting</th><th>Choices</th></tr>
-    <tr><td>Theme</td><td><b>Classic</b>, <b>Airport board</b>, <b>Midnight</b>, <b>Drafting table</b>, <b>Sunset</b> and <b>High contrast</b>. Each is a matched set of colors, font and plane pictures.</td></tr>
+    <tr><td>Theme</td><td><b>Classic</b>, <b>Airport board</b>, <b>Midnight</b>, <b>Drafting table</b>, <b>Sunset</b>, <b>High contrast</b>, <b>Ground control</b>, <b>Flight deck</b> and <b>Copperworks</b>. Each is a matched set of colors, font and plane pictures.</td></tr>
     <tr><td>Light / dark</td><td><b>Light</b>, <b>Dark</b>, or <b>Auto</b>: dark from sunset to sunrise, so it's easy on the eyes in the evening.</td></tr>
-    <tr><td>Font</td><td>The theme's own font, <b>Inter</b>, <b>Condensed</b> (like airport signs) or <b>Split-flap</b> (like old departure boards).</td></tr>
+    <tr><td>Font</td><td>Use the theme font or choose Inter, Condensed (signage), Split-flap (mono), Atkinson Hyperlegible, IBM Plex Sans Condensed, IBM Plex Sans, Source Sans 3, DM Sans, Poppins.</td></tr>
+    <tr><td>Text size</td><td>Choose compact, standard or large.</td></tr>
     <tr><td>Plane pictures</td><td><b>Airline colors</b> (illustrations painted like the real airline), <b>Line drawing</b> or <b>Blueprint</b>.</td></tr>
   </table>
 </section>
 
 <section>
   <h2><span class="num">7</span>Moving house</h2>
-  <p class="lede">Two steps, both from your phone.</p>
+  <p class="lede">Connect to the new Wi-Fi, then update your location.</p>
   <ol class="steps">
     <li><b>Plug it in at the new place</b> and put the antenna at a window. Your old Wi-Fi won't be there, so after a couple of minutes the board shows <b>Wi-Fi setup</b>. Connect it as in section 4.</li>
     <li><b>Update the location.</b> Open the settings page and enter your new address or ZIP code. Without this, the board keeps watching the sky, and the weather, over your old home.</li>
@@ -353,7 +340,7 @@
   <h2 style="margin-top:28pt"><span class="num">8</span>Troubleshooting</h2>
   <table>
     <tr><th>What you see</th><th>What to do</th></tr>
-    <tr><td>Clear Skies almost all the time</td><td>Check the antenna is standing <b>upright</b> at a window, then try higher or another window. Check the cable is pushed in at both ends. You can also widen the <b>radius</b> in settings.</td></tr>
+    <tr><td>In the Air almost all the time</td><td>Check the antenna is standing <b>upright</b> at a window, then try higher or another window. Check the cable is pushed in at both ends. You can also widen the <b>radius</b> in settings.</td></tr>
     <tr><td>Sky map shows only a few planes</td><td>Almost always the antenna: stand it <b>straight up</b> at a window, away from metal. Lying on its side it hears only planes nearly overhead.</td></tr>
     <tr><td>Offline screen</td><td>Check the antenna cable and the receiver stick on the back. Unplug the board's power for 10 seconds and plug it back in.</td></tr>
     <tr><td>Wi-Fi setup screen</td><td>The board can't reach your Wi-Fi. Follow section 4. If your router was just restarted, wait 15 minutes and it may reconnect by itself.</td></tr>
@@ -377,7 +364,7 @@
         <li>It's fine to leave it on all the time; it uses about as much power as a phone charger. Unplugging is safe too; give it two minutes to start again.</li>
       </ul>
       <h3>Privacy</h3>
-      <p>The board only <b>listens</b> to planes. It doesn't send anything about you anywhere. It looks up public flight routes by flight number, the weather for your area and the market prices you chose. Your address is used once to find your coordinates and is stored only on the board.</p>
+      <p>Route, weather and market lookups use online services. Address lookup sends your search to a location service. The board stores local photo copies that paired browsers can view.</p>
     </div>
     <div>
       <h3>Good to know</h3>
@@ -394,5 +381,14 @@
   </div>
 </section>
 
+<section>
+  <h2><span class="num">10</span>Photo frame</h2>
+  <ol>
+    <li>Pair a browser as described in section 5. Open <b>Photos → Add photos</b> and select pictures.</li>
+    <li>Choose <b>Photos + flights</b> to interrupt the slideshow for aircraft, <b>Photos only</b> for a dedicated frame or <b>Flight board</b> for regular rotation.</li>
+    <li>Tap <b>Save photo settings</b>. Tap a photo on the display to reveal its controls. Quiet hours still apply.</li>
+  </ol>
+  <p>Removing local copies leaves your originals intact. A synced OneDrive folder may restore pictures on the next sync. Optional cloud sources such as Google Photos depend on your board’s configuration.</p>
+</section>
 </body>
 </html>

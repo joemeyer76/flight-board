@@ -35,7 +35,6 @@ def test_location_form_with_coordinates(tmp_path, monkeypatch):
     p = tmp_path / "config.toml"
     p.write_text(EXAMPLE.read_text())
     monkeypatch.setattr(web, "CONFIG", p)
-    monkeypatch.setattr(web, "_restart_board", lambda: None)
     msg = web.Handler._handle(None, "/location", {"lat": "27.9", "lon": "-82.5"})
     assert "27.9000" in msg
     assert tomllib.loads(p.read_text())["location"]["lat"] == 27.9
@@ -153,6 +152,32 @@ def test_usmap_and_radar_frames():
     assert v.frame(30).size == (p.width, p.height)
 
 
+def test_radar_rings_compensate_for_rectangular_hdmi_pixels(tmp_path):
+    from flightboard.display import _pixel_aspect
+    from flightboard.radar import RadarView
+
+    port = tmp_path / "card1-HDMI-A-1"
+    port.mkdir()
+    (port / "enabled").write_text("enabled\n")
+    edid = bytearray(128)
+    edid[:8] = b"\x00\xff\xff\xff\xff\xff\xff\x00"
+    edid[54:72] = bytes([1, 0, 0, 0, 0x40, 88, 0, 0x20, 0, 0, 0, 0, 154, 86, 0, 0, 0, 0])
+    edid[-1] = (-sum(edid)) % 256
+    (port / "edid").write_bytes(edid)
+    p = panels.get("lcd_hdmi")
+    pixel_aspect = _pixel_aspect((p.width, p.height), drm=tmp_path)
+    assert pixel_aspect > 1
+    assert _pixel_aspect((1920, 1080), drm=tmp_path) == 1.0
+
+    radar = RadarView(p, 0.0, 0.0, pixel_aspect=pixel_aspect)
+    width, height = radar.scope_size
+    assert width < height and abs(width * pixel_aspect - height) <= 1
+    east, _ = radar.proj(0.1, 0.0)
+    _, south = radar.proj(0.0, -0.1)
+    assert abs((east - radar.cx) * pixel_aspect - (south - radar.cy)) < 0.001
+    assert radar.frame(0.5).size == (p.width, p.height)
+
+
 def test_type_profiles_and_blueprint():
     from flightboard import art, profiles
 
@@ -178,7 +203,7 @@ def test_themes_resolve_and_render():
                 render.LOOK = theme.resolve({"theme": name, "mode": mode})
                 assert render.LOOK.dark == (mode == "dark")
                 img = render.render_flight(p, SAMPLE)
-                assert img.getpixel((5, 300)) == render.LOOK.bg
+                assert img.getpixel((5, 0)) == render.LOOK.bg
         look = theme.resolve({"theme": "classic", "bg": "#102030", "font": "mono", "planes": "line"})
         assert look.bg == (16, 32, 48) and look.font == "mono" and look.planes == "line"
         noon = datetime(2026, 12, 9, 17, 0, tzinfo=timezone.utc)
@@ -210,7 +235,7 @@ def test_settings_page_has_appearance(tmp_path, monkeypatch):
     monkeypatch.setattr(web.wifi, "hotspot_active", lambda: False)
     monkeypatch.setattr(web.wifi, "scan", lambda: [])
     html = web.page()
-    assert "Appearance" in html and 'value="airport" selected' in html
+    assert "<h2>appearance</h2>" in html and 'value="airport" selected' in html
 
 
 def test_markets_parse_and_render():
@@ -259,3 +284,15 @@ def test_helicopter_profiles():
             assert all(-0.5 <= x <= 100.5 and -2 <= y <= 42 for x, y in pts), (code, role)
         for style in ("color", "blueprint"):
             assert art.plane("heli", (1, 2, 3), 200, code, style).getbbox()
+
+
+def test_bundled_fonts_load_regular_and_bold_faces():
+    from flightboard import render, theme
+
+    for family in (*render.STATIC_FONTS, *render.VARIABLE_FONTS):
+        assert family in theme.FONTS
+        regular = render._font_of(32, False, family)
+        bold = render._font_of(32, True, family)
+        assert not render._is_bold(regular)
+        assert render._is_bold(bold)
+        assert bytes(regular.getmask("SWA2211")) != bytes(bold.getmask("SWA2211"))

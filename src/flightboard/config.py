@@ -52,6 +52,10 @@ class DisplayConfig:
     quiet_screen: str = ""         # "clock" shows a clock in quiet hours; "" leaves it still
     plane_style: str = "color"     # LCD plane pictures: "color" or "blueprint"
     touch: bool = True             # read swipes from a touchscreen if one is plugged in
+    brightness: int = 100
+    metric: bool = False
+    hour24: bool = False
+    mirror_png: bool = False
     history: int = 10              # swipe up/down browses this many recent planes
 
 
@@ -74,6 +78,7 @@ class Config:
     display: DisplayConfig = field(default_factory=DisplayConfig)
     quiet_hours: QuietHours = field(default_factory=QuietHours)
     appearance: dict = field(default_factory=dict)   # see theme.py: theme, mode, font, ...
+    photos: dict = field(default_factory=dict)
     markets: tuple = ()   # watchlist symbols for the Markets screen, e.g. ("AAPL", "BTC")
 
 
@@ -89,6 +94,7 @@ def load(path: Path) -> Config:
     qh = data.get("quiet_hours", {})
     src = data.get("source", {})
     return Config(
+        photos=dict(data.get("photos", {})),
         appearance=dict(data.get("appearance", {})),
         markets=tuple(data.get("markets", {}).get("symbols", ())),
         location=Location(float(loc["lat"]), float(loc["lon"])),
@@ -118,6 +124,10 @@ def load(path: Path) -> Config:
             quiet_screen=str(disp.get("quiet_screen", DisplayConfig.quiet_screen)),
             plane_style=str(disp.get("plane_style", DisplayConfig.plane_style)),
             touch=bool(disp.get("touch", DisplayConfig.touch)),
+            brightness=max(20,min(100,int(disp.get("brightness",100)))),
+            metric=bool(disp.get("metric",False)),
+            hour24=bool(disp.get("hour24",False)),
+            mirror_png=bool(disp.get("mirror_png", False)),
             history=max(1, int(disp.get("history", DisplayConfig.history))),
         ),
         quiet_hours=QuietHours(

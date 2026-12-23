@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import socket
 import sys
 from dataclasses import replace
@@ -37,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sample", action="store_true", help="with --once: use the sample flight")
     ap.add_argument("--screen", choices=["flight", "summary", "offline", "setup", "weather", "sun", "clock", "skymap"], default="flight",
                     help="with --once: which screen to draw")
+    ap.add_argument("--photo",type=Path,help="render a local photo on the LCD layout with --once")
     ap.add_argument("--list", action="store_true", help="print planes overhead and exit")
     ap.add_argument("--panel", choices=sorted(panels.PANELS), help="override display.panel")
     ap.add_argument("--out", type=Path, help="override display.png_path")
@@ -62,13 +64,22 @@ def main(argv: list[str] | None = None) -> int:
     panel = panels.get(cfg.display.panel)
     out = display.make(cfg.display, panel)
 
+    if args.once and args.photo:
+        from . import photos
+        if not panel.full_color:
+            ap.error("use --panel lcd_hdmi for photos")
+        out.show(photos.frame(args.photo,(panel.width,panel.height),cfg.photos,datetime.now()))
+        return 0
+    # Isolate the cache and history when testing a newer schema alongside an older installation.
+    if os.environ.get("FLIGHTBOARD_CACHE_DIR"):
+        cfg=replace(cfg,source=replace(cfg.source,cache_path=Path(os.environ["FLIGHTBOARD_CACHE_DIR"])/"cache.sqlite"))
     stats_path = cfg.source.cache_path.parent / "stats.sqlite"
     if args.once and args.screen == "offline":
         out.show(render_offline(panel, datetime.now() - timedelta(minutes=42)))
         print(f"rendered offline card on {panel.name} -> {cfg.display.png_path}")
         return 0
     if args.once and args.screen == "setup":
-        out.show(render_setup(panel, wifi.HOTSPOT_SSID, f"http://{wifi.HOTSPOT_IP}",
+        out.show(render_setup(panel, wifi.HOTSPOT_SSID, f"https://{wifi.HOTSPOT_IP}",
                               bluetooth=wifi.BERRYLAN_NAME))
         print(f"rendered Wi-Fi setup card on {panel.name} -> {cfg.display.png_path}")
         return 0
@@ -106,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.once and args.screen == "summary":
         s = SAMPLE_SUMMARY if args.sample else Stats(stats_path).today(datetime.now())
-        out.show(render_summary(panel, s, setup_url=f"http://{socket.gethostname()}.local"))
+        out.show(render_summary(panel, s, setup_url=f"https://{socket.gethostname()}.local"))
         print(f"rendered summary ({s.count} today) on {panel.name} -> {cfg.display.png_path}")
         return 0
     if args.once and args.sample:

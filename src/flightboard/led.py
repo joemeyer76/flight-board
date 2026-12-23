@@ -222,7 +222,7 @@ def render_summary(s: Summary, size: tuple[int, int] = (128, 64), now: datetime 
             draw_text(img, 1, 12, "Clear sky", DIM)
         return img
 
-    draw_text(img, 1, 1, "Clear skies", TEXT)
+    draw_text(img, 1, 1, "In the Air", TEXT)
     _right(img, W - 2, 1, _clock(now), DIM)
     _rule(img, 1, W - 2, 10, ORANGE, None)
 

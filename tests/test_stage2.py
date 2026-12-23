@@ -98,8 +98,8 @@ def test_every_silhouette_renders_in_palette(key):
     from flightboard.display import quantize
     p = panels.get(key)
     for kind in silhouette.SHAPES:
-        for f in (Flight(hex="a", kind=kind, aircraft_name="X"),
-                  Flight(hex="a", kind=kind, origin="TPA", destination="ATL")):
+        for f in (Flight(hex="a", kind=kind, aircraft_type="B738", aircraft_name="X"),
+                  Flight(hex="a", kind=kind, aircraft_type="B738", origin="TPA", destination="ATL")):
             img = quantize(render_flight(p, f), p)
             assert colors(img) <= set(p.palette)
 

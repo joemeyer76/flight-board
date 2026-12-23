@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import silhouette
+from . import silhouette, theme
 from .model import Flight
 from .panels import BLACK, BLUE, GREEN, RED, RGB, WHITE, YELLOW, Panel
 from .stats import Summary
@@ -32,12 +32,11 @@ AIRLINE_COLORS: dict[str, RGB] = {
 }
 DEFAULT_BAND: RGB = BLUE
 
-# Touch LCD: a "home" button at the right end of every header (back to the flight
-# tracker) and a gear just left of it (the Appearance menu). Tap areas come from
-# button_zones(), which uses the same measurements as the drawing in _header().
+# Touch LCD header buttons share their positions with the tap areas.
 HOME_BUTTON = False
 PLANE_STYLE = "color"   # LCD plane art: "color" or "blueprint" (set from config)
 BUTTON = 46             # icon box size, in 480-px-high units
+BUTTON_GAP = 16
 
 
 # --- helpers -----------------------------------------------------------------
@@ -48,7 +47,7 @@ def _qr(img: Image.Image, data: str, box: tuple[float, float, float, float]) -> 
         import qrcode
     except ImportError:
         return False
-    q = qrcode.QRCode(border=1, error_correction=qrcode.constants.ERROR_CORRECT_L)
+    q = qrcode.QRCode(border=4 if box[2]-box[0]>150 else 1, error_correction=qrcode.constants.ERROR_CORRECT_L)
     q.add_data(data)
     q.make(fit=True)
     m = q.get_matrix()
@@ -91,20 +90,48 @@ FAMILIES = {
     "mono": ("/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf",
              "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Bold.ttf"),
 }
+FONT_PACK = Path(__file__).parent / "data" / "fonts"
+STATIC_FONTS = {
+    "atkinson": ("atkinsonhyperlegible", "AtkinsonHyperlegible"),
+    "plex-condensed": ("ibmplexsanscondensed", "IBMPlexSansCondensed"),
+    "poppins": ("poppins", "Poppins"),
+}
+VARIABLE_FONTS = {
+    "plex-sans": "ibmplexsans/IBMPlexSans[wdth,wght].ttf",
+    "source-sans": "sourcesans3/SourceSans3[wght].ttf",
+    "dm-sans": "dmsans/DMSans[opsz,wght].ttf",
+}
 LOOK = None   # theme.Look for the LCD, set by the app; None = built-in classic look
 
 
 def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-    return _font_of(max(int(size), 8), bold, LOOK.font if LOOK else "inter")
+    scale = LOOK.text_scale if LOOK else 1.0
+    return _font_of(max(int(size * scale), 8), bold, LOOK.font if LOOK else "inter")
 
 
 def _is_bold(font) -> bool:
+    if getattr(font, "_flightboard_bold", False):
+        return True
     p = getattr(font, "path", None)
     return bool(p) and (p == BOLD or p in {v[1] for v in FAMILIES.values()})
 
 
 @lru_cache(maxsize=512)
 def _font_of(size: int, bold: bool, family: str) -> ImageFont.FreeTypeFont:
+    if family in STATIC_FONTS:
+        folder, name = STATIC_FONTS[family]
+        weight = "Bold" if bold else "Regular"
+        font = ImageFont.truetype(str(FONT_PACK / folder / f"{name}-{weight}.ttf"), size)
+        font._flightboard_bold = bold
+        return font
+    if family in VARIABLE_FONTS:
+        font = ImageFont.truetype(str(FONT_PACK / VARIABLE_FONTS[family]), size)
+        axes = font.get_variation_axes()
+        weight = 700 if bold else 400
+        font.set_variation_by_axes([weight if axis["name"] == b"Weight" else axis["default"]
+                                    for axis in axes])
+        font._flightboard_bold = bold
+        return font
     if family in FAMILIES and Path(FAMILIES[family][bold]).exists():
         return ImageFont.truetype(FAMILIES[family][bold], size)
     path = BOLD if bold else REGULAR
@@ -116,13 +143,15 @@ def _font_of(size: int, bold: bool, family: str) -> ImageFont.FreeTypeFont:
 def _fit(d: ImageDraw.ImageDraw, text: str, max_w: float, size: float, min_size: float = 12,
          bold: bool = False):
     """Largest font ≤ size whose text fits in max_w."""
-    size, min_size = int(size), int(min_size)
+    scale = LOOK.text_scale if LOOK else 1.0
+    family = LOOK.font if LOOK else "inter"
+    size, min_size = max(8, int(size * scale)), max(8, int(min_size * scale))
     while size > min_size:
-        f = _font(size, bold)
-        if d.textlength(text, font=f) + (2 * _stroke(f) if bold and not BOLD else 0) <= max_w:
+        f = _font_of(size, bold, family)
+        if d.textlength(text, font=f) + (2 * _stroke(f) if bold and not _is_bold(f) else 0) <= max_w:
             return f
         size -= 2
-    return _font(min_size, bold)
+    return _font_of(min_size, bold, family)
 
 
 def _stroke(font: ImageFont.FreeTypeFont) -> int:
@@ -133,12 +162,11 @@ def _text(d: ImageDraw.ImageDraw, xy, text: str, font, fill, anchor="la", bold=F
     """Draw text. Bold uses the real bold face if there is one, else a same-color stroke."""
     if LOOK is not None and fill == BLACK:
         fill = LOOK.fg
-    if bold and BOLD:
-        if not _is_bold(font):
-            font = _font(font.size, True)
-        sw = 0
-    else:
-        sw = _stroke(font) if bold else 0
+    if bold and not _is_bold(font):
+        candidate = _font_of(font.size, True, LOOK.font if LOOK else "inter")
+        if _is_bold(candidate):
+            font = candidate
+    sw = _stroke(font) if bold and not _is_bold(font) else 0
     d.text(xy, text, font=font, fill=fill, anchor=anchor, stroke_width=sw, stroke_fill=fill)
 
 
@@ -160,7 +188,11 @@ def _compass(deg: float | None) -> str:
     return "" if deg is None else COMPASS[round(deg / 45) % 8]
 
 
+H24 = METRIC = False
+
 def _clock(t: datetime) -> str:
+    if H24:
+        return t.strftime("%H:%M")
     return t.strftime("%-I:%M %p")
 
 
@@ -198,40 +230,39 @@ def _canvas(panel: Panel):
 
 
 def header_buttons(panel: Panel, pad: float | None = None) -> dict[str, tuple[float, float]]:
-    """x ranges (pixels) of the header's gear and home buttons, exactly as _header draws
-    them with this pad (most cards use 24 units)."""
+    """Pixel ranges of the header buttons, from the right edge inward."""
     u = panel.height / 480
     pad = 24 * u if pad is None else pad
     s = BUTTON * u
-    hx1 = panel.width - pad * 0.6
-    hx0 = hx1 - s
-    gx1 = hx0 - 4 * u - 12 * u
-    return {"home": (hx0, hx1), "gear": (gx1 - s, gx1)}
+    right = panel.width - pad * 0.6
+    buttons = {}
+    for name in (("home", "gear", "mode") if panel.full_color else ("home",)):
+        buttons[name] = (right - s, right)
+        right -= s + BUTTON_GAP * u
+    return buttons
 
 
 def button_zones(panel: Panel) -> dict[str, tuple[float, float, float, float]]:
     """Tap areas (fractions of width and height: x0, y0, x1, y1) for the header buttons.
 
-    The gap between gear and home is split down the middle, each area gets a little
-    extra for fingertips, and they never overlap. Works for the tighter sky-map header
-    too, whose buttons sit a few pixels further right.
+    Split each gap at its midpoint. The areas also cover the tighter sky-map header.
     """
     W, H = panel.width, panel.height
     u = H / 480
-    b = header_buttons(panel)
-    mid = (b["gear"][1] + b["home"][0]) / 2
+    buttons = list(reversed(header_buttons(panel).items()))
+    edges = [max(0.0, (buttons[0][1][0] - 14 * u) / W)]
+    edges.extend((left[1] + right[0]) / (2 * W)
+                 for (_, left), (_, right) in zip(buttons, buttons[1:]))
+    edges.append(1.0)
     y1 = min(1.0, (96 + 14) * u / H)        # the tallest header plus a margin
-    return {"gear": (max(0.0, (b["gear"][0] - 14 * u) / W), 0.0, mid / W, y1),
-            "home": (mid / W, 0.0, 1.0, y1)}
+    return {name: (edges[i], 0.0, edges[i + 1], y1) for i, (name, _) in enumerate(buttons)}
 
 
 def _home(d, panel: Panel, u: float, cy: float, fg: RGB, right_edge: float) -> float:
-    """A small house in a rounded box, ending at right_edge. Returns its left x."""
+    """A small house icon, ending at right_edge. Returns its left x."""
     s = BUTTON * u
     x1, x0 = right_edge, right_edge - s
     y0, y1 = cy - s / 2, cy + s / 2
-    lw = max(2, int(3 * u))
-    d.rounded_rectangle([x0, y0, x1, y1], radius=10 * u, outline=fg, width=lw)
     mx = (x0 + x1) / 2
     d.polygon([(mx, y0 + 9 * u), (x0 + 8 * u, cy), (x1 - 8 * u, cy)], fill=fg)    # roof
     d.rectangle([x0 + 13 * u, cy, x1 - 13 * u, y1 - 9 * u], fill=fg)              # walls
@@ -239,14 +270,13 @@ def _home(d, panel: Panel, u: float, cy: float, fg: RGB, right_edge: float) -> f
 
 
 def _gear(d, panel: Panel, u: float, cy: float, fg: RGB, right_edge: float) -> float:
-    """A gear icon in a rounded box, ending at right_edge. Returns its left x."""
+    """A gear icon, ending at right_edge. Returns its left x."""
     import math
 
     s = BUTTON * u
     x1, x0 = right_edge, right_edge - s
     cx = (x0 + x1) / 2
-    lw = max(2, int(3 * u))
-    d.rounded_rectangle([x0, cy - s / 2, x1, cy + s / 2], radius=10 * u, outline=fg, width=lw)
+    bg = d._image.getpixel((int(cx), int(cy)))
     ro, ri = 14 * u, 10.5 * u
     pts = []
     for i in range(16):
@@ -255,9 +285,44 @@ def _gear(d, panel: Panel, u: float, cy: float, fg: RGB, right_edge: float) -> f
         for da in (-0.13, 0.13):
             pts.append((cx + r * math.cos(a0 + da), cy + r * math.sin(a0 + da)))
     d.polygon(pts, fill=fg)
-    bg = d._image.getpixel((int(x0 + lw + 2), int(cy)))
     d.ellipse([cx - 4.5 * u, cy - 4.5 * u, cx + 4.5 * u, cy + 4.5 * u], fill=bg)
     return x0
+
+
+def _mode_icon(d, u: float, cy: float, fg: RGB, box: tuple[float, float]) -> None:
+    """Show the sun or moon for the mode the tap will switch to."""
+    import math
+
+    x0, x1 = box
+    cx = (x0 + x1) / 2
+    if LOOK is not None and LOOK.dark:
+        lw = max(2, int(3 * u))
+        r = 7 * u
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fg)
+        for i in range(8):
+            a = i * math.pi / 4
+            dx, dy = math.cos(a) * u, math.sin(a) * u
+            d.line([(cx + 10 * dx, cy + 10 * dy), (cx + 15 * dx, cy + 15 * dy)], fill=fg, width=lw)
+    else:
+        size = round(25 * u)
+        mask = Image.new("L", (size, size))
+        moon = ImageDraw.Draw(mask)
+        moon.ellipse([0, 0, size - 1, size - 1], fill=255)
+        moon.ellipse([round(8 * u), -round(4 * u), size + round(5 * u), size - round(6 * u)], fill=0)
+        d._image.paste(fg, (round(cx - size / 2), round(cy - size / 2)), mask)
+
+
+def _draw_header_buttons(d, panel: Panel, u: float, cy: float, fg: RGB, pad: float) -> float:
+    """Draw the touch controls and return the right edge available for text."""
+    if not HOME_BUTTON:
+        return panel.width
+    buttons = header_buttons(panel, pad)
+    left = _home(d, panel, u, cy, fg, buttons["home"][1])
+    if panel.full_color:
+        _gear(d, panel, u, cy, fg, buttons["gear"][1])
+        _mode_icon(d, u, cy, fg, buttons["mode"])
+        left = buttons["mode"][0]
+    return left - 4 * u
 
 
 def _header(d, panel: Panel, u: float, bg: RGB, left: str, right: str | None,
@@ -273,10 +338,7 @@ def _header(d, panel: Panel, u: float, bg: RGB, left: str, right: str | None,
     if bg is not None:
         d.rectangle([0, 0, W, h], fill=bg)
     fg = _fg(bg) if bg is not None else WHITE      # no band: white text on a picture
-    if HOME_BUTTON:
-        W = _home(d, panel, u, h / 2, fg, W - pad * 0.6) - 4 * u  # right text ends before it
-        if panel.full_color:
-            W = _gear(d, panel, u, h / 2, fg, W - 12 * u) - 4 * u
+    W = _draw_header_buttons(d, panel, u, h / 2, fg, pad)
     lf = _fit(d, left, W * 0.55, 60 * u, 30 * u, bold=True)
     _text(d, (pad, h / 2), left, lf, fg, "lm", bold=True)
     if right:
@@ -287,31 +349,106 @@ def _header(d, panel: Panel, u: float, bg: RGB, left: str, right: str | None,
 
 # --- overhead plane ------------------------------------------------------------
 
-def _plane(d, panel: Panel, f: Flight, box, fill, style: str | None = None) -> None:
-    """The plane picture: a full-color illustration on the LCD, a flat silhouette on e-ink."""
+def _model_art(d, pic: Image.Image, box, bounds, model: str) -> None:
+    """Letter the transparent space above the aircraft, then lay the art over it."""
+    u = d._image.height / 480
+    left, right = bounds
+    x0, y0, x1, y1 = box
+    px, py = int((x0 + x1 - pic.width) / 2), int((y0 + y1 - pic.height) / 2)
+    color = (LOOK or theme.DEFAULT).ink
+    baseline = round(146 * u)
+    # Measure the silhouette at title height, ignoring faint antialiased edges.
+    bottom = baseline - py
+    span = None
+    if bottom > 0:
+        alpha = pic.getchannel("A").crop((0, 0, pic.width, bottom))
+        span = alpha.point(lambda a: 255 if a >= 96 else 0).getbbox()
+    start, end = (px + span[0], px + span[2]) if span else (right, right)
+    room = start - left
+    tx = left
+    text = model
+    min_room = 0.58 * (right - left)
+    width = min(right - left, max(room + 14 * u, min_room))
+    font = _fit(d, model, width, 46 * u, 18 * u, True)
+
+    if room < min_room or d.textlength(model, font=font) > width:
+        # Let broad wings and rotors graze the bottom of the title.
+        font = _fit(d, model, right - left, 37 * u, 12 * u, True)
+        if d.textlength(text, font=font) > right - left:
+            # Unusually long manufacturer strings can arrive from the data feed.
+            while text and d.textlength(text + "…", font=font) > right - left:
+                text = text[:-1]
+            text += "…"
+        overlap = round(font.size * 0.23)
+        baseline = min(baseline, max(round(134 * u), py + overlap))
+        art_top = baseline - overlap
+        if pic.height > y1 - art_top:
+            pic = pic.copy()
+            pic.thumbnail((pic.width, int(y1 - art_top)), Image.Resampling.LANCZOS)
+            px = int((x0 + x1 - pic.width) / 2)
+        py = max(py, art_top)
+    elif span:
+        # Set the name as one continuous line. A narrow tail can cross the
+        # space before a short variant, or partially cover the last letter.
+        gap = room - d.textlength(text, font=font)
+        if gap < font.size:
+            overlap = 0.65 * d.textlength(text[-1], font=font)
+            tx += max(0, gap + overlap)
+        prefix = model.rpartition(" ")[0]
+        if prefix and end - start < 0.16 * (right - left):
+            full = _fit(d, model, right - left, 46 * u, 18 * u, True)
+            offset = end - 0.15 * full.size - d.textlength(prefix + " ", font=full)
+            if left <= offset <= left + full.size * 1.2 and offset + d.textlength(model, font=full) <= right:
+                font, tx = full, offset
+
+    _text(d, (tx, baseline), text, font, color, "ls", bold=True)
+    d._image.paste(pic, (px, py), pic)
+
+
+def _plane(d, panel: Panel, f: Flight, box, fill, style: str | None = None, *,
+           max_scale: float = 1.0, title_bounds: tuple[float, float] | None = None) -> bool:
+    """Draw the plane and report whether the artwork includes the card's model title."""
+    from . import planeart
+
+    from .aircraft import TYPES
+    known = (f.aircraft_type or "").upper() in TYPES
+    path = planeart.pick(f.aircraft_type, f.callsign, f.registration)
     if not panel.full_color:
-        silhouette.draw(d, f.kind, box, fill)
-        return
-    from . import art
+        kind = f.kind if known or planeart.available(path) else "ufo"
+        silhouette.draw(d, kind, box, fill)
+        return False
+    from . import art, ufo
 
     x0, y0, x1, y1 = box
     w = int(min(x1 - x0, (y1 - y0) * 100 / 42))
     style = style or (LOOK.planes if LOOK else PLANE_STYLE)
-    if style == "color":   # the illustrated pack first, when it has this plane
-        from . import planeart
-
-        path = planeart.pick(f.aircraft_type, f.callsign, f.registration)
-        pic = planeart.image(path, int(x1 - x0), int(y1 - y0)) if path else None
+    if style == "color" and path:
+        name = (f.aircraft_name or "").strip()
+        if name.casefold() == (f.aircraft_type or "").strip().casefold():
+            name = ""
+        if title_bounds and not name:
+            name = planeart.model_name(path)
+        pic = planeart.image(path, int(x1 - x0), int(y1 - y0),
+                             hide_label=bool(name), max_scale=max_scale)
         if pic is not None:
+            if title_bounds and name:
+                _model_art(d, pic, box, title_bounds, name)
+                return True
             d._image.paste(pic, (int((x0 + x1 - pic.width) / 2),
                                  int((y0 + y1 - pic.height) / 2)), pic)
-            return
+            return False
+    if (path or not known) and (style == "color" or not planeart.available(path)):
+        if ufo.draw(d._image, box, max_scale=max_scale):
+            return False
     pic = art.plane(f.kind, art.livery(f.callsign), max(w, 20), f.aircraft_type,
                     "blueprint" if style == "line" else style, (f.callsign or "")[:3].upper())
     if style == "line":   # the drawing's lines in the theme's ink, straight on the card
         ink = Image.new("RGBA", pic.size, (LOOK.ink if LOOK else (20, 40, 80)) + (255,))
         ink.putalpha(pic.getchannel("A"))
         pic = ink
+        if title_bounds and f.aircraft_name:
+            _model_art(d, pic, box, title_bounds, f.aircraft_name)
+            return True
     px, py = int((x0 + x1 - pic.width) / 2), int((y0 + y1 - pic.height) / 2)
     if style == "blueprint":   # blue drafting paper behind the drawing
         m = 10
@@ -320,6 +457,7 @@ def _plane(d, panel: Panel, f: Flight, box, fill, style: str | None = None) -> N
         ImageDraw.Draw(mask).rounded_rectangle([0, 0, *paper.size], radius=14, fill=255)
         d._image.paste(paper, (px - m, py - m), mask)
     d._image.paste(pic, (px, py), pic)
+    return False
 
 
 def _route(d, panel: Panel, f: Flight, u: float, box: tuple[float, float, float, float]) -> None:
@@ -334,7 +472,7 @@ def _route(d, panel: Panel, f: Flight, u: float, box: tuple[float, float, float,
     if not (f.origin or f.destination):
         sil_h = bh * 0.55
         _plane(d, panel, f, (x0, y0 + bh * 0.08, x1, y0 + bh * 0.08 + sil_h), plane)
-        sub = "No published route"
+        sub = _unpublished_route(d._image)
         _text(d, ((x0 + x1) / 2, y0 + bh * 0.08 + sil_h + 34 * u), sub,
               _fit(d, sub, bw, 28 * u, 16 * u), BLACK, "mm")
         return
@@ -410,9 +548,23 @@ def _route_rich(d, panel: Panel, f: Flight, u: float, box, org: str, dst: str) -
         _plane(d, panel, f, (gap0, cy - pw * 0.21 - 6 * u, gap1, cy + pw * 0.21 - 6 * u), None)
 
 
+def _altitude(f: Flight) -> str | None:
+    if f.altitude_ft is None:
+        return None
+    if METRIC:
+        return f"{round(f.altitude_ft * .3048):,} m"
+    return f"{f.altitude_ft:,} ft"
+
+
 def _stats(f: Flight) -> list[tuple[str, str]]:
+    if METRIC:
+        rows = [
+            ("ALTITUDE", _altitude(f)),
+            ("SPEED",f"{round(f.speed_kt*1.852)} km/h" if f.speed_kt is not None else None),
+            ("DISTANCE",f"{f.distance_mi*1.609344:.1f} km {_compass(f.bearing_deg)}".strip() if f.distance_mi is not None else None)]
+        return [(k,v) for k,v in rows if v]
     rows = [
-        ("ALTITUDE", f"{f.altitude_ft:,} ft" if f.altitude_ft is not None else None),
+        ("ALTITUDE", _altitude(f)),
         ("SPEED", f"{f.speed_kt} kt" if f.speed_kt is not None else None),
         ("DISTANCE", f"{f.distance_mi:.1f} mi {_compass(f.bearing_deg)}".strip()
          if f.distance_mi is not None else None),
@@ -461,15 +613,124 @@ def _specs(d, panel: Panel, f: Flight, u: float, box, columns: bool,
                   ink, "ls", bold=True)
 
 
+def _unpublished_route(img: Image.Image) -> str:
+    from . import ufo
+
+    if ufo.LIGHTS in img.info:
+        return f"destination: {(LOOK or theme.DEFAULT).ufo_route}"
+    return "No published route"
+
+
+def _flight_scene(panel: Panel, f: Flight, now: datetime, live_hint: str | None,
+                  seen_at: datetime | None, page: tuple[int, int] | None,
+                  planes_today: int | None) -> Image.Image:
+    """Keep the same LCD layout for live, just-passed and earlier flights."""
+    from . import art, ufo
+
+    look = LOOK or theme.DEFAULT
+    W, H = panel.width, panel.height
+    u = H / 480
+    pad = 24 * u
+
+    def tint(amount):
+        return tuple(round(a * (1 - amount) + b * amount)
+                     for a, b in zip(look.bg, look.accent_top))
+
+    img = art.vgradient((W, H), look.bg, tint(0.22 if look.dark else 0.13)).convert("RGB")
+    d = ImageDraw.Draw(img)
+    right = _draw_header_buttons(d, panel, u, 38 * u, look.fg, pad)
+    _text(d, (pad, 38 * u), "in the air", _fit(d, "in the air", right / 2, 38 * u, 20 * u, True),
+          look.fg, "lm", bold=True)
+    _text(d, (right - 13 * u, 38 * u), _clock(now), _font(20 * u), look.muted, "rm")
+    d.line((pad, 85 * u, W - pad, 85 * u), fill=_rule())
+
+    x = W * 0.598
+    room = W - x - pad
+    if seen_at is None:
+        stats = _stats(f)
+        hint = live_hint if live_hint is not None else ("live · swipe up for history" if HOME_BUTTON else "")
+    else:
+        hint = "swipe up for older · down for newer" if page else "swipe up for history"
+        if not HOME_BUTTON:
+            hint = ""
+        seen = _clock(seen_at)
+        if seen_at.date() != now.date():
+            seen = f"{seen_at:%a} {seen}"
+        stats = [("last altitude", _altitude(f) or "--"), ("seen at", seen)]
+        if page:
+            stats.append(("history", f"{page[0]} of {page[1]}"))
+        elif planes_today is not None:
+            stats.append(("planes today", f"{planes_today:,}"))
+
+    # Inset both axes equally around the original center, including the upscale cap.
+    scale = 0.90 if seen_at is not None else 1.0
+    art_bottom = H - (148 if hint else 129) * u
+    left, top, right = 14 * u, 91 * u, x - 17 * u
+    dx, dy = (right - left) * (1 - scale) / 2, (art_bottom - top) * (1 - scale) / 2
+    titled = _plane(d, panel, f, (left + dx, top + dy, right - dx, art_bottom - dy), look.fg,
+                    max_scale=1.34 * scale, title_bounds=(pad, right))
+    is_ufo = ufo.LIGHTS in img.info
+    if hint:
+        _text(d, (pad, H - 133 * u), hint, _fit(d, hint, x - pad - 17 * u, 15 * u, 11 * u),
+              look.muted, "lm")
+
+    def line(y, value, size, minimum, color, bold=False):
+        if value:
+            _text(d, (x, y * u), value, _fit(d, value, room, size * u, minimum * u, bold),
+                  color, "la", bold=bold)
+
+    if seen_at is None:
+        line(106, "overhead now", 17, 11, look.muted)
+    else:
+        status = "earlier flight" if page else ("just passed" if planes_today is not None else "last seen")
+        line(101, status, 21, 14, look.ink, True)
+    identifier = f.callsign or ("UFO" if is_ufo else f.hex.upper()) or "Unknown"
+    line(134, identifier, 43, 19, look.fg, True)
+    line(194, f.airline or ("unidentified aircraft" if is_ufo and not f.aircraft_type else ""),
+         19, 11, look.muted)
+    route = " to ".join(code for code in (f.origin, f.destination) if code)
+    route_y = 232
+    label = route or _unpublished_route(img)
+    if not route and d.textlength(label, font=_font(16 * u, True)) > room:
+        from textwrap import wrap
+
+        lines = wrap(label, width=(len(label) + 1) // 2, max_lines=3, placeholder="…")
+        for part in lines[:-1]:
+            line(route_y, part, 20, 9, look.fg, True)
+            route_y += 25
+        label = lines[-1]
+    line(route_y, label, 27 if route_y == 232 else 21, 9, look.fg, True)
+    cities = " to ".join(city for city in (f.origin_city, f.destination_city) if city) if route else ""
+    line(274, cities, 17, 11, look.muted)
+    if not titled:
+        line(304 if cities else max(274, route_y + 30), f.aircraft_name or f.aircraft_type, 17, 11, look.muted)
+
+    if stats:
+        band_top = H - 119 * u
+        band = tint(0.37 if look.dark else 0.18)
+        d.rounded_rectangle((pad, band_top, W - pad, H - pad), radius=16 * u, fill=band)
+        col = (W - 2 * pad) / len(stats)
+        for index, (label, value) in enumerate(stats):
+            sx = pad + index * col
+            if index:
+                d.line((sx, band_top + 17 * u, sx, H - pad - 16 * u), fill=_rule())
+            _text(d, (sx + 22 * u, band_top + 22 * u), label.lower(), _font(16 * u), look.fg, "lm")
+            _text(d, (sx + 22 * u, band_top + 56 * u), value,
+                  _fit(d, value, col - 44 * u, 31 * u, 15 * u, True), look.fg, "lm", bold=True)
+    return img
+
+
 def render_flight(panel: Panel, f: Flight, now: datetime | None = None,
                   seen_at: datetime | None = None,
-                  page: tuple[int, int] | None = None) -> Image.Image:
-    """The plane card. With seen_at it's a plane from earlier (swipe-up history): the
-    spec panel shows when it passed and where it is in the list instead of live data."""
+                  page: tuple[int, int] | None = None, *,
+                  live_hint: str | None = None, planes_today: int | None = None) -> Image.Image:
+    """With seen_at, show a past sighting with its history position or the day's count."""
+    if panel.full_color:
+        return _flight_scene(panel, f, now or datetime.now(), live_hint, seen_at, page, planes_today)
     rows = None
     now_day = lambda n: (n or datetime.now()).date()   # noqa: E731
     if seen_at is not None:
-        rows = [("ALTITUDE", f"{f.altitude_ft:,} ft" if f.altitude_ft is not None else "--"),
+        rows = [("ALTITUDE", _altitude(f) or "--"),
                 ("SEEN AT", _clock(seen_at) if seen_at.date() == now_day(now)
                  else f"{seen_at:%a} {_clock(seen_at)}"),
                 ("EARLIER", f"{page[0]} of {page[1]}" if page else "")]
@@ -479,7 +740,8 @@ def render_flight(panel: Panel, f: Flight, now: datetime | None = None,
     pad = 24 * u
     now = now or datetime.now()
     band = airline_color(panel, f.callsign)
-    top = _header(d, panel, u, band, f.callsign or f.hex.upper(), f.airline, pad, h=84,
+    top = _header(d, panel, u, band, f.callsign or f.hex.upper(),
+                  ("Earlier · " + _clock(seen_at)) if seen_at else f.airline, pad, h=84,
                   clock=False)   # the flight card has its own time line
 
     if panel.aspect > 2.2:
@@ -495,7 +757,7 @@ def render_flight(panel: Panel, f: Flight, now: datetime | None = None,
     _route(d, panel, f, u, (pad, top, W - pad, H - spec_h))
     _specs(d, panel, f, u, (0, H - spec_h, W, H), columns=True, rows=rows)
     if seen_at is not None:
-        hint = "Swipe up for older · down for newer"
+        hint = "Swipe up for older · down for newer" if page else "Last seen " + _clock(seen_at)
         _text(d, (W - pad, H - spec_h - 8 * u), hint, _font(20 * u), (110, 118, 132), "rb")
     else:
         _text(d, (W - pad, H - spec_h - 8 * u), _clock(now), _font(26 * u), BLACK, "rb")
@@ -523,7 +785,7 @@ def render_summary(panel: Panel, s: Summary, now: datetime | None = None,
     W, H = panel.width, panel.height
     pad = 24 * u
     wide = panel.aspect > 2.2
-    top = _header(d, panel, u, BLACK, "Clear Skies", now.strftime("%a %b %-d"), pad, now=now)
+    top = _header(d, panel, u, BLACK, "in the air", now.strftime("%a %b %-d"), pad, now=now)
 
     strip_h = 56 * u
     sfg = _strip(d, panel, (0, H - strip_h, W, H))
@@ -578,13 +840,13 @@ SCENE_SOFT, SCENE_DIM, SCENE_GOLD = (220, 232, 250), (165, 192, 232), (255, 214,
 
 def _seen_route(seen) -> str | None:
     if seen.origin and seen.destination:
-        return f"{seen.origin} → {seen.destination}"
+        return f"{seen.origin} to {seen.destination}"
     return None
 
 
 def _summary_scene(panel: Panel, s: Summary, now: datetime,
                    setup_url: str | None) -> Image.Image:
-    """LCD Clear Skies: the last plane overhead as the hero, today's count underneath."""
+    """LCD In the Air screen with the last plane overhead and today's count."""
     from . import art
     from .aircraft import describe
 
@@ -593,7 +855,7 @@ def _summary_scene(panel: Panel, s: Summary, now: datetime,
     pad = 24 * u
     img = art.vgradient((W, H), SCENE_TOP, SCENE_BOT).convert("RGB")
     d = ImageDraw.Draw(img)
-    _header(d, panel, u, None, "Clear Skies", now.strftime("%a %b %-d"), pad, now=now)
+    _header(d, panel, u, None, "in the air", now.strftime("%a %b %-d"), pad, now=now)
     top = 84 * u
     band_y = H - pad - 88 * u
 
@@ -607,7 +869,7 @@ def _summary_scene(panel: Panel, s: Summary, now: datetime,
         name, kind = describe(last.aircraft_type)
         f = Flight(hex="", callsign=last.callsign, airline=last.airline, origin=last.origin,
                    destination=last.destination, aircraft_type=last.aircraft_type,
-                   aircraft_name=name, kind=kind)
+                   aircraft_name=name, kind=kind, registration=last.registration)
         hero = (pad, top + 8 * u, W * 0.58, band_y - 16 * u)
         # Always the full-color art here: line drawings would vanish on the dark sky.
         _plane(d, panel, f, hero, WHITE, style="color")
@@ -627,7 +889,8 @@ def _summary_scene(panel: Panel, s: Summary, now: datetime,
             _text(d, (tx, y), rt, _fit(d, rt, room, 30 * u, 16 * u, bold=True), SCENE_GOLD, "la",
                   bold=True)
         else:   # private, training or just not on file
-            _text(d, (tx, y + 4 * u), "No published route", _fit(d, "No published route", room,
+            route_label = _unpublished_route(img)
+            _text(d, (tx, y + 4 * u), route_label, _fit(d, route_label, room,
                   22 * u, 13 * u), SCENE_SOFT, "la")
         y += 44 * u
         when = datetime.fromtimestamp(last.t).strftime("%-I:%M %p") if last.t else ""
@@ -638,7 +901,7 @@ def _summary_scene(panel: Panel, s: Summary, now: datetime,
     # The band: today's count, the next two planes, and the settings code.
     glass = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(glass).rounded_rectangle([pad, band_y, W - pad, H - pad], radius=16 * u,
-                                            fill=(255, 255, 255, 38))
+                                            fill=(8, 35, 75, 112))
     img = Image.alpha_composite(img.convert("RGBA"), glass).convert("RGB")
     d = ImageDraw.Draw(img)
     mid = (band_y + H - pad) / 2
@@ -678,7 +941,7 @@ def render_offline(panel: Panel, last_ok: datetime | None, now: datetime | None 
     W, H = panel.width, panel.height
     pad = 24 * u
     now = now or datetime.now()
-    top = _header(d, panel, u, panel.nearest(RED), "Offline", _clock(now), pad)
+    top = _header(d, panel, u, panel.nearest(RED), "offline", _clock(now), pad)
 
     cy = top + (H - top) * 0.36
     _text(d, (W / 2, cy), reason, _fit(d, reason, W - 4 * pad, 64 * u, 24 * u, bold=True),
@@ -693,7 +956,7 @@ def render_offline(panel: Panel, last_ok: datetime | None, now: datetime | None 
 
     strip_h = 70 * u
     sfg = _strip(d, panel, (0, H - strip_h, W, H))
-    hint = "Check the Wi-Fi, or unplug the board for 10 seconds and plug it back in"
+    hint = "Check the receiver and readsb service" if reason=="Receiver unavailable" else "Check the Wi-Fi and internet connection"
     _text(d, (W / 2, H - strip_h / 2), hint, _fit(d, hint, W - 2 * pad, 28 * u, 12 * u),
           sfg, "mm")
     return img
@@ -701,8 +964,13 @@ def render_offline(panel: Panel, last_ok: datetime | None, now: datetime | None 
 
 # --- Wi-Fi setup ----------------------------------------------------------------
 
+def setup_wifi_zone(panel: Panel) -> tuple[float, float, float, float] | None:
+    """The direct Wi-Fi shortcut is only available on a touch LCD."""
+    return (0.64, 0.88, 0.98, 0.98) if HOME_BUTTON and panel.full_color else None
+
+
 def render_setup(panel: Panel, ssid: str, url: str, now: datetime | None = None,
-                 bluetooth: str | None = None) -> Image.Image:
+                 bluetooth: str | None = None, password: str = "", pin: str = "") -> Image.Image:
     """Shown while the board runs its own setup hotspot (no known Wi-Fi in range).
 
     With `bluetooth` (the board's BerryLan name), a second way in is listed underneath.
@@ -711,20 +979,22 @@ def render_setup(panel: Panel, ssid: str, url: str, now: datetime | None = None,
     W, H = panel.width, panel.height
     pad = 24 * u
     now = now or datetime.now()
-    top = _header(d, panel, u, panel.nearest(BLUE), "Wi-Fi setup", _clock(now), pad)
+    top = _header(d, panel, u, panel.nearest(BLUE), "wi-fi setup", _clock(now), pad)
 
-    qr = min(H - top - 2 * pad, W * 0.34)
+    shortcut = setup_wifi_zone(panel)
+    bottom = 0.815 * H if shortcut else H
+    qr = min(bottom - top - 2 * pad, W * 0.34)
     qx = W - pad - qr
-    qy = top + (H - top - qr) / 2
-    has_qr = _qr(img, f"WIFI:T:nopass;S:{ssid};;", (qx, qy, qx + qr, qy + qr))
+    qy = top + (bottom - top - qr) / 2
+    has_qr = _qr(img, (f"WIFI:T:WPA;S:{ssid};P:{password};;" if password else f"WIFI:T:nopass;S:{ssid};;"), (qx, qy, qx + qr, qy + qr))
     room = (qx - 2 * pad) if has_qr else W - 2 * pad
 
     y = top + pad + 10 * u
     _text(d, (pad, y), "Can't find a known Wi-Fi network", _fit(d, "Can't find a known Wi-Fi "
           "network", room, 34 * u, 16 * u, bold=True), BLACK, "la", bold=True)
-    steps = [("1", "On your phone, join the Wi-Fi network"), ("", ssid),
+    steps = [("1", "On your phone, join the Wi-Fi network"), ("", ssid + (" / " + password if password else "")),
              ("2", "Open this page in a browser"), ("", url),
-             ("3", "Pick your home network")]
+             ("3", f"Enter {pin} and pick your Wi-Fi" if pin else "Pick your home network")]
     if bluetooth:
         steps += [("or", "Use the BerryLan app and pick"), ("", bluetooth)]
     k = 0.84 if bluetooth else 1.0     # two more lines: tighten the spacing to fit
@@ -742,6 +1012,15 @@ def render_setup(panel: Panel, ssid: str, url: str, now: datetime | None = None,
             y += 50 * u * k
     if has_qr:
         _text(d, (qx + qr / 2, qy + qr + 4 * u), "Scan to join", _font(18 * u), BLACK, "ma")
+    if shortcut:
+        from . import theme
+
+        look = LOOK or theme.DEFAULT
+        x0, y0, x1, y1 = shortcut
+        box = (x0 * W, y0 * H, x1 * W, y1 * H)
+        d.rounded_rectangle(box, radius=12 * u, fill=look.accent_top)
+        _text(d, (W * (x0 + x1) / 2, H * (y0 + y1) / 2), "Choose Wi-Fi",
+              _font(26 * u, True), look.accent_fg, "mm", bold=True)
     return img
 
 
@@ -831,54 +1110,177 @@ def _deg(t: int | None) -> str:
     return "--" if t is None else f"{t}°"
 
 
-SKY_GRADIENTS = {   # (top, bottom), Apple-Weather-style backdrops for the LCD
-    "day": ((40, 112, 204), (118, 178, 238)),
-    "night": ((8, 18, 46), (38, 60, 108)),
-    "cloud": ((84, 102, 124), (148, 164, 182)),
-    "rain": ((52, 66, 86), (106, 120, 140)),
-    "storm": ((30, 34, 52), (80, 86, 108)),
-    "snow": ((112, 132, 158), (196, 208, 224)),
+SKY_GRADIENTS = {
+    "day": ((15, 29, 55), (39, 91, 120)),
+    "night": ((10, 15, 33), (32, 48, 85)),
+    "cloud": ((23, 32, 48), (66, 88, 103)),
+    "rain": ((15, 29, 47), (39, 69, 89)),
+    "storm": ((21, 19, 41), (62, 53, 88)),
+    "snow": ((20, 33, 52), (65, 93, 119)),
 }
+SKY_INK = (245, 249, 255)
+SKY_MUTED = (188, 207, 223)
+SKY_COOL = (128, 221, 248)
+SKY_WARM = (255, 200, 121)
 
 
-def _sky_backdrop(w, now: datetime) -> tuple:
-    night = w.sky in ("moon", "partly_night") or not (6 <= now.hour < 18)
-    if w.sky in ("rain",):
-        key = "rain"
-    elif w.sky == "storm":
-        key = "storm"
-    elif w.sky == "snow":
-        key = "snow"
-    elif w.sky in ("cloud", "fog"):
-        key = "night" if night else "cloud"
-    else:
-        key = "night" if night else "day"
+def _sky_backdrop(w, now: datetime) -> tuple[RGB, RGB]:
+    is_night = w.sky in {"moon", "partly_night"} or not (6 <= now.hour < 18)
+    key = w.sky if w.sky in SKY_GRADIENTS else "cloud" if w.sky == "fog" else "day"
+    if is_night and key in {"day", "cloud"}:
+        key = "night"
     return SKY_GRADIENTS[key]
 
 
-def render_weather(panel: Panel, w, now: datetime | None = None) -> Image.Image:
-    """Current conditions on the left, the next hours top right, the next days below.
+def _sky_panel(d, box, u):
+    d.rounded_rectangle(box, radius=17 * u, fill=(20, 35, 57), outline=(71, 98, 120),
+                        width=max(1, round(u)))
 
-    On the LCD it sits on a sky gradient with frosted panels and white text; on e-ink it
-    keeps the flat black-on-white layout.
-    """
+
+def _sky_header(d, panel, u, title, now, pad):
+    right = _draw_header_buttons(d, panel, u, 38 * u, SKY_INK, pad)
+    _text(d, (pad, 38 * u), title, _fit(d, title, right * .58, 36 * u, 20 * u, True),
+          SKY_INK, "lm", bold=True)
+    _text(d, (right - 13 * u, 38 * u), _clock(now), _font(19 * u), SKY_MUTED, "rm")
+
+
+def _forecast_icon(d, kind, cx, cy, size):
+    """Clean two-tone forecast symbols in a common, normalized grid."""
+    from math import cos, sin, tau
+
+    u = size / 48
+    lw = max(1, round(2.4 * u))
+
+    def box(x, y, r):
+        return (cx + (x - r) * u, cy + (y - r) * u, cx + (x + r) * u, cy + (y + r) * u)
+
+    def line(points, color):
+        d.line([(cx + x * u, cy + y * u) for x, y in points], fill=color, width=lw, joint="curve")
+
+    if kind in {"sun", "partly"}:
+        x, y = (-8, -8) if kind == "partly" else (0, 0)
+        d.ellipse(box(x, y, 9), fill=SKY_WARM)
+        for i in range(8):
+            angle = tau * i / 8
+            line([(x + r * cos(angle), y + r * sin(angle)) for r in (13, 17)], SKY_WARM)
+        if kind == "sun":
+            return
+    if kind in {"moon", "partly_night"}:
+        x, y = (-6, -7) if kind == "partly_night" else (0, 0)
+        # A single filled crescent has no background-color dependency.
+        points = [(x + 14 * cos(-1 - 4.3 * i / 24), y + 14 * sin(-1 - 4.3 * i / 24))
+                  for i in range(25)]
+        for i in range(1, 16):
+            t = i / 16
+            points.append((x + 7 - 47 * t * (1 - t), y + 12 * (1 - 2 * t)))
+        d.polygon([(cx + px * u, cy + py * u) for px, py in points], fill=SKY_COOL)
+        if kind == "moon":
+            return
+
+    low = kind in {"partly", "partly_night"}
+    y = 7 if low else (-5 if kind in {"rain", "snow", "storm", "fog"} else 0)
+    cloud = (214, 229, 241)
+    d.rounded_rectangle((cx - 17 * u, cy + (y - 4) * u, cx + 18 * u, cy + (y + 8) * u),
+                        radius=6 * u, fill=cloud)
+    d.ellipse(box(-5, y - 4, 8), fill=cloud)
+    d.ellipse(box(6, y - 3, 7), fill=cloud)
+    if kind == "storm":
+        d.polygon([(cx + x * u, cy + yy * u) for x, yy in ((1, 2), (-6, 13), (0, 13),
+                  (-2, 21), (8, 10), (2, 10), (5, 2))], fill=SKY_WARM)
+    elif kind in {"rain", "snow"}:
+        for x in (-10, 0, 10):
+            if kind == "rain":
+                line([(x + 2, 10), (x - 1, 17)], SKY_COOL)
+            else:
+                d.ellipse(box(x, 14, 2), fill=SKY_COOL)
+    elif kind == "fog":
+        for yy in (9, 15):
+            line([(-13, yy), (13, yy)], SKY_COOL)
+
+
+def _weather_scene(panel, w, now):
+    from . import art
+
+    W, H = panel.width, panel.height
+    u = H / 480
+    pad = 24 * u
+    img = art.vgradient((W, H), *_sky_backdrop(w, now)).convert("RGB")
+    d = ImageDraw.Draw(img)
+    _sky_header(d, panel, u, "weather", now, pad)
+
+    split = W * 0.39
+    _text(d, (pad, 109 * u), (w.place or "local forecast").lower(),
+          _fit(d, (w.place or "local forecast").lower(), split - pad - 10 * u, 21 * u, 12 * u),
+          SKY_MUTED, "lm")
+    _text(d, (pad, 171 * u), _deg(w.temp),
+          _fit(d, _deg(w.temp), split * .63, 69 * u, 32 * u, True), SKY_INK, "lm", bold=True)
+    _forecast_icon(d, w.sky, split * .83, 169 * u, 67 * u)
+    _text(d, (pad, 231 * u), w.text,
+          _fit(d, w.text, split - pad - 8 * u, 22 * u, 11 * u, True), SKY_INK, "lm", bold=True)
+    high_low = f"high {_deg(w.high)}  ·  low {_deg(w.low)}" if w.high is not None else f"low {_deg(w.low)}"
+    _text(d, (pad, 266 * u), high_low, _font(17 * u), SKY_MUTED, "lm")
+    outlook = f"precipitation {w.rain}%"
+    _text(d, (pad, 296 * u), outlook, _font(15 * u), SKY_COOL, "lm")
+    if w.wind:
+        _text(d, (pad, 321 * u), f"wind {w.wind}",
+              _fit(d, f"wind {w.wind}", split - pad - 8 * u, 15 * u, 10 * u), SKY_MUTED, "lm")
+
+    x0, x1 = split + 6 * u, W - pad
+    _sky_panel(d, (x0, 87 * u, x1, 323 * u), u)
+    _text(d, (x0 + 17 * u, 108 * u), "next hours", _font(19 * u, True), SKY_INK, "lm", bold=True)
+    hours = w.hours[:6]
+    if hours:
+        col = (x1 - x0 - 18 * u) / len(hours)
+        lo, hi = min(h.temp for h in hours), max(h.temp for h in hours)
+        points = [(x0 + 9 * u + (i + .5) * col,
+                   (215 - 36 * (h.temp - lo) / max(hi - lo, 5)) * u) for i, h in enumerate(hours)]
+        if len(points) > 1:
+            d.line(points, fill=SKY_WARM, width=max(2, round(2.5 * u)), joint="curve")
+        for i, (h, (x, y)) in enumerate(zip(hours, points)):
+            _forecast_icon(d, h.sky, x, 147 * u, 29 * u)
+            dot = 3 * u
+            d.ellipse((x - dot, y - dot, x + dot, y + dot), fill=SKY_WARM)
+            _text(d, (x, y + 20 * u), _deg(h.temp), _font(16 * u, True), SKY_INK, "mm", bold=True)
+            label = "now" if i == 0 else h.time.strftime("%-I%p").lower()
+            _text(d, (x, 262 * u), label, _font(15 * u), SKY_MUTED, "mm")
+            _text(d, (x, 290 * u), f"{h.rain}%", _font(13 * u), SKY_COOL, "mm")
+        _text(d, (x1 - 14 * u, 310 * u), "precipitation", _font(10 * u), SKY_MUTED, "rm")
+    else:
+        _text(d, (x0 + 17 * u, 175 * u), "hourly outlook unavailable", _font(16 * u), SKY_MUTED, "lm")
+
+    _sky_panel(d, (pad, 342 * u, W - pad, H - pad), u)
+    days = w.days[:5]
+    if days:
+        col = (W - 2 * pad) / len(days)
+        for i, day in enumerate(days):
+            left = pad + col * i
+            x = left + col / 2
+            if i:
+                d.line((left, 358 * u, left, H - pad - 13 * u), fill=(71, 98, 120))
+            label = "today" if i == 0 and day.name != "Tonight" else day.name.lower()
+            _text(d, (x, 362 * u), label, _font(15 * u, True), SKY_INK, "mm", bold=True)
+            _forecast_icon(d, day.sky, x, 392 * u, 35 * u)
+            high, low = _deg(day.high), _deg(day.low)
+            _text(d, (x - 6 * u, 423 * u), high, _font(18 * u, True), SKY_WARM, "rm", bold=True)
+            _text(d, (x + 6 * u, 423 * u), low, _font(16 * u), SKY_MUTED, "lm")
+            _text(d, (x, 443 * u), f"{day.rain}%", _font(11 * u), SKY_COOL, "mm")
+    else:
+        _text(d, (pad + 17 * u, 397 * u), "daily outlook unavailable", _font(16 * u), SKY_MUTED, "lm")
+    return img
+
+
+def render_weather(panel: Panel, w, now: datetime | None = None) -> Image.Image:
+    """Render a weather dashboard on LCD and a flat forecast on e-ink."""
+    now = now or datetime.now()
+    if panel.full_color:
+        return _weather_scene(panel, w, now)
     img, d, u = _canvas(panel)
     W, H = panel.width, panel.height
     pad = 24 * u
-    now = now or datetime.now()
     wide = panel.aspect > 2.2
-    rich = panel.full_color
-    if rich:
-        from .art import vgradient
-
-        top_c, bot_c = _sky_backdrop(w, now)
-        img.paste(vgradient((W, H), top_c, bot_c), (0, 0))
-        fg, dim, hi_c, lo_c, rain_c = WHITE, (226, 236, 248), WHITE, (222, 232, 246), (205, 236, 255)
-        line_c = None
-    else:
-        fg, dim, hi_c, lo_c = BLACK, BLACK, panel.nearest(RED), BLACK
-        rain_c, line_c = panel.nearest(BLUE), BLACK
-    top = _header(d, panel, u, None if rich else panel.nearest(BLUE), w.place or "Weather",
+    fg = dim = lo_c = BLACK
+    hi_c, rain_c = panel.nearest(RED), panel.nearest(BLUE)
+    top = _header(d, panel, u, panel.nearest(BLUE), (w.place or "weather").lower(),
                   f"{now.strftime('%a %b %-d')} · {_clock(now)}", pad)
     thin = max(1, int(2 * u))
 
@@ -886,16 +1288,6 @@ def render_weather(panel: Panel, w, now: datetime | None = None) -> Image.Image:
     body_h = H - top
     x0, x1 = left_w + pad, W - pad
     mid = top + body_h * 0.5
-    if rich:   # frosted glass panels behind the hourly and daily rows
-        glass = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        gd = ImageDraw.Draw(glass)
-        gd.rounded_rectangle([x0 - 12 * u, top + 4 * u, x1 + 12 * u, mid - 8 * u],
-                             radius=18 * u, fill=(255, 255, 255, 38))
-        gd.rounded_rectangle([x0 - 12 * u, mid + 4 * u, x1 + 12 * u, H - 14 * u],
-                             radius=18 * u, fill=(255, 255, 255, 38))
-        img.paste(Image.alpha_composite(img.convert("RGBA"), glass).convert("RGB"))
-        d = ImageDraw.Draw(img)
-
     # Left: now.
     _weather_icon(d, panel, w.sky, left_w * 0.3, top + body_h * 0.28, 120 * u)
     tf = _fit(d, _deg(w.temp), left_w * 0.4 - pad, 100 * u, 50 * u, bold=True)
@@ -910,8 +1302,7 @@ def render_weather(panel: Panel, w, now: datetime | None = None) -> Image.Image:
     if w.wind:
         _text(d, (left_w / 2, top + body_h * 0.9), f"Wind {w.wind}",
               _fit(d, f"Wind {w.wind}", left_w - 2 * pad, 24 * u, 14 * u), dim, "mm")
-    if line_c is not None:
-        d.line([left_w, top + pad, left_w, H - pad], fill=line_c, width=thin)
+    d.line([left_w, top + pad, left_w, H - pad], fill=BLACK, width=thin)
 
     # Right top: the next few hours.
     hours = w.hours[: (10 if wide else 6)]
@@ -924,10 +1315,8 @@ def render_weather(panel: Panel, w, now: datetime | None = None) -> Image.Image:
             _weather_icon(d, panel, h.sky, cx, top + 78 * u, 50 * u)
             _text(d, (cx, top + 136 * u), _deg(h.temp), _font(26 * u), fg, "mm", bold=True)
             if h.rain >= 20:
-                _text(d, (cx, top + 164 * u), f"{h.rain}%", _font(18 * u), rain_c, "mm",
-                      bold=rich)
-    if line_c is not None:
-        d.line([x0, mid, x1, mid], fill=line_c, width=thin)
+                _text(d, (cx, top + 164 * u), f"{h.rain}%", _font(18 * u), rain_c, "mm")
+    d.line([x0, mid, x1, mid], fill=BLACK, width=thin)
 
     # Right bottom: the next days.
     days = w.days[: (7 if wide else 5)]
@@ -976,8 +1365,8 @@ def render_sun_moon(panel: Panel, lat: float, lon: float, now: datetime | None =
     s = astro.sun(now.date(), lat, lon, now.tzinfo)
     m = astro.moon(now)
     if panel.full_color:
-        return _sun_moon_scene(panel, s, m, now, lat)
-    top = _header(d, panel, u, BLACK, "Sun & Moon", now.strftime("%a %b %-d"), pad, now=now)
+        return _sun_moon_scene(panel, s, m, now, lat, lon)
+    top = _header(d, panel, u, BLACK, "sun & moon", now.strftime("%a %b %-d"), pad, now=now)
     thin = max(1, int(2 * u))
     split = W * 0.55
 
@@ -1020,127 +1409,106 @@ def render_sun_moon(panel: Panel, lat: float, lon: float, now: datetime | None =
     return img
 
 
-def _sun_moon_scene(panel: Panel, s, m, now: datetime, lat: float = 30.0) -> Image.Image:
-    """LCD: a live sky for the time of day, the sun on its arc over the water, the moon
-    in its real phase, and glass cards with the times."""
+def _sun_moon_scene(panel: Panel, s, m, now: datetime, lat: float, lon: float) -> Image.Image:
+    """Solar path and lunar phase with the same visual treatment as the forecast."""
     import math
+    from datetime import timedelta
 
-    from . import art
+    from . import art, astro
 
-    img, d, u = _canvas(panel)
     W, H = panel.width, panel.height
-    pad = 24 * u
-    up = s.sunrise and s.sunset and s.sunrise <= now <= s.sunset
-    near = lambda t: t and abs((now - t).total_seconds()) < 50 * 60  # noqa: E731
-    phase = ("dawn" if near(s.sunrise) else "dusk" if near(s.sunset)
-             else "day" if up else "night")
-    horizon = int(H * 0.62)
-    img.paste(art.sky((W, horizon), phase), (0, 0))
-    if phase == "night":
-        art.stars(img, 120, seed=now.toordinal(), bottom=horizon / H * 0.95)
-    # water: darker mirror of the sky with shimmering lines
-    top_c, bot_c = art.SKY[phase]
-    water = art.vgradient((W, H - horizon), tuple(int(v * 0.55) for v in bot_c),
-                          tuple(int(v * 0.25) for v in top_c))
-    img.paste(water, (0, horizon))
-    d = ImageDraw.Draw(img)
-    hdr = _header(d, panel, u, None, "Sun & Moon", now.strftime("%a %b %-d"), pad, now=now)
-
-    # The sun's path: a wide, gentle curve from sunrise (left) to sunset (right). Its height
-    # follows today's real noon altitude, so it's low in winter and high in summer. The
-    # part already travelled is a soft solid line; the rest is faint dashes.
-    x0, x1 = W * 0.06, W * 0.68
+    u, pad = H / 480, H / 20
+    has_arc = bool(s.sunrise and s.sunset and s.sunset > s.sunrise)
     doy = now.timetuple().tm_yday
-    decl = -23.44 * math.cos(2 * math.pi * (doy + 10) / 365)
-    noon_alt = max(15.0, min(90.0, 90 - abs(lat - decl)))
-    peak = (horizon - hdr - 34 * u) * (0.25 + 0.75 * math.sin(math.radians(noon_alt)) ** 1.5)
-
-    def path(f: float) -> tuple[float, float]:
-        return x0 + (x1 - x0) * f, horizon - peak * math.sin(math.pi * f)
-
-    frac = None
-    if s.sunrise and s.sunset:
-        frac = (now - s.sunrise) / (s.sunset - s.sunrise)
-    # Daytime: solid up to the sun. Night (before sunrise or after sunset): all dashes,
-    # showing the path the sun will take.
-    done = min(max(frac, 0.0), 1.0) if frac is not None and frac <= 1.03 else 0.0
-    SSm = 2                                   # draw the path supersampled, then shrink
-    lay = Image.new("RGBA", (W * SSm, H * SSm), (0, 0, 0, 0))
-    ld = ImageDraw.Draw(lay)
-    lw = max(2, round(2.2 * u * SSm))
-    n = 160
-    pts = [path(i / n) for i in range(n + 1)]
-    sp = [(x * SSm, y * SSm) for x, y in pts]
-    cut = round(done * n)
-    if cut > 0:                               # travelled today: solid, warm
-        ld.line(sp[:cut + 1], fill=(255, 236, 200, 190), width=lw, joint="curve")
-    for i in range(cut, n, 4):                # still to come: short dashes
-        ld.line(sp[i:min(i + 2, n) + 1], fill=(255, 255, 255, 105), width=lw, joint="curve")
-    for x, y in (pts[0], pts[-1]):            # where it rises and sets
-        rr = 3.2 * u * SSm
-        ld.ellipse([x * SSm - rr, y * SSm - rr, x * SSm + rr, y * SSm + rr],
-                   fill=(255, 240, 210, 200))
-    lay = lay.resize((W, H), Image.Resampling.LANCZOS)
-    img.paste(Image.alpha_composite(img.convert("RGBA"), lay).convert("RGB"))
-    if frac is not None and -0.03 <= frac <= 1.03:
-        sx, sy = path(done)
-        g = art.sun_glow(int(150 * u))
-        img.paste(g, (int(sx - g.width / 2), int(sy - g.height / 2)), g)
-        # reflection on the water
-        ref = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        rd = ImageDraw.Draw(ref)
-        for k in range(4):
-            y = horizon + 8 * u + k * 12 * u
-            w_ = (60 - k * 5) * u
-            rd.rounded_rectangle([sx - w_, y, sx + w_, y + 4 * u], radius=2 * u,
-                                 fill=(255, 210, 120, 150 - k * 14))
-        img.paste(Image.alpha_composite(img.convert("RGBA"), ref).convert("RGB"))
-    # shimmer lines on the water
+    declination = -23.44 * math.cos(math.tau * (doy + 10) / 365)
+    up = s.sunrise <= now < s.sunset if has_arc else lat * declination > 0
+    daylight = s.daylight.total_seconds() if has_arc else (24 * 3600 if up else 0)
+    event_label = "next sunset" if up else "next sunrise"
+    event = s.sunset if up else s.sunrise
+    if has_arc and event and event <= now:
+        tomorrow = astro.sun(now.date() + timedelta(days=1), lat, lon, now.tzinfo)
+        event = tomorrow.sunset if up else tomorrow.sunrise
+    top = (20, 28, 50) if up else (10, 15, 33)
+    bottom = (88, 59, 77) if up else (35, 48, 83)
+    img = art.vgradient((W, H), top, bottom).convert("RGB")
+    if not up:
+        art.stars(img, n=48, seed=now.toordinal(), bottom=.70)
     d = ImageDraw.Draw(img)
-    for k in range(10):
-        y = horizon + 10 * u + (k * 13 % 40) * u
-        x = (k * 173) % W
-        d.line([x, y, x + 50 * u, y], fill=tuple(int(v * 0.7) for v in bot_c), width=max(1, int(u)))
-    d.line([0, horizon, W, horizon], fill=tuple(min(255, int(v * 1.1)) for v in bot_c), width=max(1, int(u)))
+    _sky_header(d, panel, u, "sun & moon", now, pad)
 
-    # the moon, top right, in its real phase
-    msz = int(190 * u)
-    mx, my = int(W * 0.84), int(hdr + (horizon - hdr) * 0.42)
-    if m.illumination < 0.03:      # new moon: there's nothing to see, so just a faint ring
-        ring = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        rr = msz * 0.32
-        ImageDraw.Draw(ring).ellipse([mx - rr, my - rr, mx + rr, my + rr],
-                                     outline=(255, 255, 255, 80), width=max(1, round(1.5 * u)))
-        img.paste(Image.alpha_composite(img.convert("RGBA"), ring).convert("RGB"))
+    split = W * .64
+    _sky_panel(d, (pad, 89 * u, split - 9 * u, 332 * u), u)
+    _sky_panel(d, (split + 7 * u, 89 * u, W - pad, 332 * u), u)
+    x0, x1 = pad + 22 * u, split - 29 * u
+    if event:
+        minutes = max(0, math.ceil((event - now).total_seconds() / 60))
+        hours, remainder = divmod(minutes, 60)
+        wait = f"in {hours}h {remainder:02d}m" if hours else f"in {remainder}m"
+        _text(d, (x0, 116 * u), event_label, _font(18 * u, True), SKY_INK, "lm", bold=True)
+        _text(d, (x1, 116 * u), wait, _font(16 * u, True), SKY_WARM, "rm", bold=True)
     else:
-        moon = art.moon_phase(round(m.age_days, 1), round(m.illumination, 2), msz)
-        img.paste(moon, (mx - msz // 2, my - msz // 2), moon)
+        label = "midnight sun" if up else "polar night"
+        _text(d, (x0, 116 * u), label, _font(18 * u, True), SKY_INK, "lm", bold=True)
 
-    # glass cards along the bottom
-    cards = [("Sunrise", _clock(s.sunrise) if s.sunrise else "--"),
-             ("Sunset", _clock(s.sunset) if s.sunset else "--")]
-    hrs, mins = divmod(int(s.daylight.total_seconds() // 60), 60)
-    cards.append(("Daylight", f"{hrs}h {mins}m"))
-    cards.append((m.name, f"{round(m.illumination * 100)}% lit"))
-    nxt = min(("Full Moon", m.next_full), ("New Moon", m.next_new), key=lambda p: p[1])
-    cards.append((nxt[0], nxt[1].strftime("%b %-d")))
-    glass = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glass)
-    n, gap = len(cards), 14 * u
-    cw = (W - 2 * pad - gap * (n - 1)) / n
-    y0, y1 = H - pad - 108 * u, H - pad
-    for i in range(n):
-        x = pad + i * (cw + gap)
-        gd.rounded_rectangle([x, y0, x + cw, y1], radius=18 * u, fill=(255, 255, 255, 46),
-                             outline=(255, 255, 255, 70), width=max(1, int(u)))
-    img.paste(Image.alpha_composite(img.convert("RGBA"), glass).convert("RGB"))
-    d = ImageDraw.Draw(img)
-    for i, (label, value) in enumerate(cards):
-        x = pad + i * (cw + gap) + cw / 2
-        _text(d, (x, y0 + 34 * u), label, _fit(d, label, cw - 16 * u, 22 * u, 13 * u),
-              (226, 234, 246), "mm")
-        _text(d, (x, y0 + 74 * u), value, _fit(d, value, cw - 16 * u, 34 * u, 16 * u, bold=True),
-              WHITE, "mm", bold=True)
+    baseline = 279 * u
+    d.line((x0, baseline, x1, baseline), fill=(71, 98, 120), width=max(1, round(u)))
+    if has_arc:
+        noon_altitude = max(0.0, 90 - abs(lat - declination))
+        amplitude = (48 + 68 * math.sin(math.radians(noon_altitude))) * u
+
+        def point(fraction):
+            return x0 + (x1 - x0) * fraction, baseline - amplitude * math.sin(math.pi * fraction)
+
+        points = [point(i / 96) for i in range(97)]
+        progress = min(1.0, max(0.0, (now - s.sunrise) / (s.sunset - s.sunrise)))
+        done = round(progress * 96) if up else 0
+        for i in range(done, 96, 4):
+            d.line(points[i:i + 3], fill=(110, 142, 164), width=max(1, round(1.6 * u)))
+        if done:
+            d.line(points[:done + 1], fill=SKY_WARM, width=max(2, round(2.4 * u)), joint="curve")
+        if up:
+            x, y = point(progress)
+            glow = art.sun_glow(round(58 * u))
+            img.paste(glow, (round(x - glow.width / 2), round(y - glow.height / 2)), glow)
+        for x, anchor, label in ((x0, "lm", "sunrise"), (x1, "rm", "sunset")):
+            _text(d, (x, 305 * u), label, _font(13 * u), SKY_MUTED, anchor)
+    else:
+        _text(d, ((x0 + x1) / 2, 217 * u), "sun stays above the horizon" if up else
+              "sun stays below the horizon", _font(17 * u), SKY_MUTED, "mm")
+
+    moon_x = (split + 7 * u + W - pad) / 2
+    moon_y = 191 * u
+    size = round(136 * u)
+    r = 65 * u
+    d.ellipse((moon_x - r, moon_y - r, moon_x + r, moon_y + r), outline=(71, 98, 120),
+              width=max(1, round(u)))
+    if m.illumination >= .03:
+        moon = art.moon_phase(round(m.age_days, 1), round(m.illumination, 2), size)
+        img.paste(moon, (round(moon_x - size / 2), round(moon_y - size / 2)), moon)
+    room = W - pad - split - 25 * u
+    _text(d, (moon_x, 278 * u), m.name, _fit(d, m.name, room, 21 * u, 12 * u, True),
+          SKY_INK, "mm", bold=True)
+    _text(d, (moon_x, 308 * u), f"{round(m.illumination * 100)}% illuminated",
+          _font(15 * u), SKY_COOL, "mm")
+
+    _sky_panel(d, (pad, 351 * u, W - pad, H - pad), u)
+    hrs, mins = divmod(int(daylight // 60), 60)
+    info = (
+        ("sunrise", _clock(s.sunrise) if s.sunrise else "—"),
+        ("sunset", _clock(s.sunset) if s.sunset else "—"),
+        ("daylight", f"{hrs}h {mins}m"),
+        ("next full", m.next_full.strftime("%b %-d")),
+        ("next new", m.next_new.strftime("%b %-d")),
+    )
+    col = (W - 2 * pad) / len(info)
+    for i, (label, value) in enumerate(info):
+        left = pad + i * col
+        x = left + col / 2
+        if i:
+            d.line((left, 369 * u, left, H - pad - 16 * u), fill=(71, 98, 120))
+        _text(d, (x, 380 * u), label, _font(14 * u), SKY_MUTED, "mm")
+        _text(d, (x, 421 * u), value, _fit(d, value, col - 12 * u, 25 * u, 14 * u, True),
+              SKY_WARM if i < 3 else SKY_COOL, "mm", bold=True)
     return img
 
 
@@ -1190,7 +1558,7 @@ def render_markets(panel: Panel, quotes, stale: bool = False,
         "Market open" if any(q.open_now and not q.crypto for q in quotes) else
         "Market closed" if any(not q.crypto for q in quotes) else "Live")
     top = _header(d, panel, u, panel.nearest(GREEN) if not panel.full_color else (22, 96, 70),
-                  "Markets", status, pad, now=now)
+                  "markets", status, pad, now=now)
     muted = LOOK.muted if LOOK else (90, 96, 110)
     n = max(1, len(quotes))
     row = min((H - top - pad / 2) / n, 120 * u)
@@ -1226,12 +1594,13 @@ def render_markets(panel: Panel, quotes, stale: bool = False,
 
 # --- appearance menu (touch LCD) ---------------------------------------------------
 
-MENU_ROWS = ("theme", "mode", "font", "planes")
+FRAME_MODES = {"board":"Flight board", "flights":"Photos + flights", "only":"Photos only"}
+MENU_ROWS = ("frame", "theme", "mode", "font", "planes", "text_size", "wifi")
 
 
 def menu_zones(panel: Panel) -> list[tuple[str, tuple[float, float, float, float]]]:
     """Tap targets as fractions of the screen: one per setting row, then Done."""
-    top, row = 0.2, 0.15
+    top, row = 0.182, 0.092
     zones = [(k, (0.04, top + i * row, 0.96, top + (i + 1) * row - 0.02)) for i, k in enumerate(MENU_ROWS)]
     zones.append(("done", (0.3, 0.83, 0.7, 0.97)))
     return zones
@@ -1245,9 +1614,12 @@ def render_menu(panel: Panel, ap: dict) -> Image.Image:
     W, H = panel.width, panel.height
     look = LOOK or theme.DEFAULT
     pad = 24 * u
-    _header(d, panel, u, look.header or (40, 48, 60), "Appearance", "Tap to change", pad)
-    labels = {"theme": "Theme", "mode": "Light / dark", "font": "Font", "planes": "Plane pictures"}
+    _header(d, panel, u, look.header or (40, 48, 60), "Quick settings", "Tap to change", pad, h=80)
+    labels = {"frame": "Display mode", "theme": "Theme", "mode": "Light / dark", "font": "Font", "planes": "Plane pictures", "text_size": "Text size", "wifi": "Wi-Fi"}
     values = {
+        "text_size": ap.get("text_size", "standard").capitalize(),
+        "wifi": "Find networks",
+        "frame": FRAME_MODES.get(ap.get("frame"),"Flight board"),
         "theme": theme.THEMES.get(ap.get("theme", "classic"), theme.THEMES["classic"])[0],
         "mode": {"light": "Light", "dark": "Dark", "auto": "Auto (sunset)"}[ap.get("mode", "light")],
         "font": theme.FONTS.get(ap.get("font") or "", "Theme's font"),
@@ -1276,8 +1648,9 @@ def next_choice(ap: dict, key: str) -> dict:
     from . import theme
 
     choices = {"theme": list(theme.THEMES), "mode": list(theme.MODES),
-               "font": [""] + list(theme.FONTS), "planes": [""] + list(theme.PLANES)}[key]
-    default = {"theme": "classic", "mode": "light"}.get(key, "")
+               "font": [""] + list(theme.FONTS), "planes": [""] + list(theme.PLANES),
+               "text_size": list(theme.TEXT_SIZES)}[key]
+    default = {"theme": "classic", "mode": "light", "text_size": "standard"}.get(key, "")
     cur = ap.get(key, default) or ""
     i = choices.index(cur) if cur in choices else -1
     out = dict(ap)
@@ -1292,21 +1665,23 @@ def render_clock(panel: Panel, now: datetime | None = None, line: str | None = N
     img, d, u = _canvas(panel)
     W, H = panel.width, panel.height
     now = now or datetime.now()
-    if HOME_BUTTON:
-        _home(d, panel, u, 40 * u, LOOK.fg if LOOK is not None else BLACK, W - 16 * u)
-    hm, ampm = now.strftime("%-I:%M"), now.strftime("%p")
+    look = LOOK if panel.full_color else None
+    fg = look.fg if look else BLACK
+    _draw_header_buttons(d, panel, u, 40 * u, fg, 24 * u)
+    hm, ampm = (now.strftime("%H:%M"),"") if H24 else (now.strftime("%-I:%M"), now.strftime("%p"))
     f = _fit(d, hm, W * 0.75, 260 * u, 80 * u, bold=True)
     tw = d.textlength(hm, font=f)
     af = _font(f.size * 0.3)
     x = (W - tw - d.textlength(ampm, font=af) - 12 * u) / 2
     cy = H * 0.42
-    _text(d, (x, cy), hm, f, BLACK, "lm", bold=True)
-    _text(d, (x + tw + 12 * u, cy + f.size * 0.28), ampm, af, panel.nearest(RED), "ls", bold=True)
+    _text(d, (x, cy), hm, f, fg, "lm", bold=True)
+    ampm_ink = look.muted if look and look.dark else panel.nearest(RED)
+    _text(d, (x + tw + 12 * u, cy + f.size * 0.28), ampm, af, ampm_ink, "ls", bold=True)
     date = now.strftime("%A, %B %-d")
-    _text(d, (W / 2, H * 0.74), date, _fit(d, date, W * 0.9, 48 * u, 20 * u), BLACK, "mm")
+    _text(d, (W / 2, H * 0.74), date, _fit(d, date, W * 0.9, 48 * u, 20 * u), fg, "mm")
     if line:
         _text(d, (W / 2, H * 0.88), line, _fit(d, line, W * 0.9, 28 * u, 14 * u),
-              LOOK.muted if LOOK is not None else panel.nearest(BLUE), "mm")
+              look.muted if look else panel.nearest(BLUE), "mm")
     return img
 
 
@@ -1343,7 +1718,7 @@ def render_skymap(panel: Panel, aircraft, home_lat: float, home_lon: float,
             planes.append((dist, bearing_deg(home_lat, home_lon, a.lat, a.lon), a))
     planes.sort(key=lambda p: p[0])
     n = len(planes)
-    top = _header(d, panel, u, BLACK, "Sky map",
+    top = _header(d, panel, u, BLACK, "sky map",
                   f"{n} plane{'s' if n != 1 else ''} · {_clock(now)}", pad, h=72)
 
     # Map.

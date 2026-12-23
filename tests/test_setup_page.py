@@ -74,3 +74,21 @@ def test_page_has_live_preview(board):
     board.setattr(wifi, "hotspot_active", lambda: False)
     html = web.page()
     assert 'id="pv"' in html and "/preview.jpg?" in html and 'data-scr="markets"' in html
+
+
+def test_ufo_route_and_text_size_save_and_preview(board):
+    import tomllib
+
+    for label in ('Hangar "#7" 🛸', '  north   hangar  '):
+        form = {"ufo_route": label, "text_size": "compact"}
+        web.Handler._handle(None, "/appearance", form)
+        saved = tomllib.loads(web.CONFIG.read_text())["appearance"]
+        assert saved["ufo_route"] == " ".join(label.split())
+        assert saved["text_size"] == "compact"
+    assert web.appearance_from({"text_size": "invalid"})["text_size"] == "standard"
+    assert web.appearance_from({"ufo_route": ""})["ufo_route"] == "your mom's house"
+    assert len(web.appearance_from({"ufo_route": "x" * 128})["ufo_route"]) == 64
+    preview = {"screen": "ufo", "theme": "copperworks", "mode": "dark", "font": "poppins"}
+    assert web.preview_jpeg({**preview, "ufo_route": "north hangar"}) != web.preview_jpeg(preview)
+    assert web.preview_jpeg({**preview, "text_size": "large"}) != web.preview_jpeg(
+        {**preview, "text_size": "compact"})

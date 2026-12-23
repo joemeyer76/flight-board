@@ -26,23 +26,59 @@ class Aircraft:
     lat: float
     lon: float
     callsign: str | None = None
-    altitude_ft: int | None = None   # None when on the ground or unknown
+    altitude_ft: int | None = None  # None when on the ground or unknown
     on_ground: bool = False
     speed_kt: float | None = None
     track_deg: float | None = None
-    type_code: str | None = None     # ICAO type, e.g. "A319"
+    type_code: str | None = None  # ICAO type, e.g. "A319"
     registration: str | None = None
-    category: str | None = None      # ADS-B emitter category, e.g. "A3" (large), "A7" (rotor)
+    category: str | None = None  # ADS-B emitter category, e.g. "A3" (large), "A7" (rotor)
 
 
 def parse(payload: dict) -> list[Aircraft]:
     out = []
-    for a in payload.get("ac") or payload.get("aircraft") or []:
-        if "lat" not in a or "lon" not in a:
-            continue  # no position yet (common for freshly heard aircraft)
-        alt = a.get("alt_baro")
-        on_ground = alt == "ground"
-        out.append(Aircraft(
+    import math
+
+    records = payload.get("ac") or payload.get("aircraft") or []
+    invalid = 0
+    for row in records:
+        try:
+            if not isinstance(row, dict):
+                raise ValueError
+            if "lat" not in row or "lon" not in row:
+                continue
+            a = dict(row)
+            if (
+                not a.get("hex")
+                or not -90 <= float(a["lat"]) <= 90
+                or not -180 <= float(a["lon"]) <= 180
+            ):
+                raise ValueError
+            for k in ("track", "gs"):
+                if a.get(k) is not None:
+                    a[k] = float(a[k])
+                    if not math.isfinite(a[k]):
+                        raise ValueError
+            for k in ("hex", "flight", "t", "r", "category"):
+                if a.get(k) is not None and not isinstance(a[k], str):
+                    raise ValueError
+            out.extend(_one(a))
+        except (ValueError, AttributeError, TypeError, KeyError, OverflowError):
+            invalid += 1
+    if invalid:
+        import logging
+
+        logging.getLogger(__name__).warning("Skipped %d invalid aircraft", invalid)
+        if not out:
+            raise ValueError("No valid aircraft positions")
+    return out
+
+
+def _one(a):
+    alt = a.get("alt_baro")
+    on_ground = alt == "ground"
+    return [
+        Aircraft(
             hex=a["hex"].lower().lstrip("~"),
             lat=float(a["lat"]),
             lon=float(a["lon"]),
@@ -54,8 +90,8 @@ def parse(payload: dict) -> list[Aircraft]:
             type_code=a.get("t"),
             registration=a.get("r"),
             category=a.get("category"),
-        ))
-    return out
+        )
+    ]
 
 
 class Source(Protocol):

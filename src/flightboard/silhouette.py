@@ -111,7 +111,7 @@ _HELI = [
 
 SHAPES = {NARROW: _AIRLINER, WIDE: _WIDE, REGIONAL: _REGIONAL, BIZJET: _BIZJET,
           TURBOPROP: _TURBOPROP, PISTON_HIGH: _PISTON_HIGH, PISTON_LOW: _PISTON_LOW,
-          HELI: _HELI}
+          HELI: _HELI, "ufo": [("ellipse", (25, 3, 75, 25)), ("ellipse", (3, 14, 97, 33))]}
 
 
 def draw(d: ImageDraw.ImageDraw, kind: str, box: tuple[float, float, float, float],

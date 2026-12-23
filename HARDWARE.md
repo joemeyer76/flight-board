@@ -39,12 +39,7 @@ Use Raspberry Pi Imager (`brew install --cask raspberry-pi-imager`).
    - Wi-Fi, locale and your time zone
    - On the Services tab: SSH with public-key only, using `~/.ssh/id_ed25519.pub`
 
-Once the Pi boots, give `admin` password-free sudo so setup can run over SSH:
-
-```bash
-echo 'admin ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/010-admin-nopasswd
-sudo chmod 440 /etc/sudoers.d/010-admin-nopasswd
-```
+Use administrator privileges for installation only. The board and setup service run under an unprivileged account.
 
 ### 2. Update the Pi, add Python packages and enable SPI
 
@@ -179,23 +174,7 @@ To read its log, run `journalctl -u flightboard -f`. To update the app later, rs
 
 ### 7. Setup page and Wi-Fi fallback
 
-Two more services run as root:
-
-- **`flightboard-setup`** serves the setup page on port 80, at `http://flighttracker.local`. There's no login. It changes only the location (by address, ZIP code or coordinates), the radius, quiet hours and Wi-Fi. Saving rewrites `config.toml` in place and restarts the board.
-  - Addresses are looked up with OpenStreetMap's free Nominatim service.
-- **`flightboard-wifi`** checks the connection every 30 s. If the Pi has been offline for 2 minutes, it scans for networks and opens an open hotspot called `FlightBoard-Setup`. The board then shows a "Wi-Fi setup" card with steps and a QR code for joining.
-  - On the hotspot, the setup page is at `http://10.42.0.1`. Picking a network there ends the hotspot. If joining fails, the hotspot comes back.
-  - Every 15 min it drops the hotspot to retry known networks, in case the router was only down.
-- The "Clear skies" card has a small **Settings** QR code that links to the setup page.
-
-Both services use the same unit layout as `flightboard.service`, without `User=`:
-
-- `flightboard-setup` runs `.venv/bin/flightboard-setup --config /home/admin/flightboard/config.toml`.
-- `flightboard-wifi` runs `.venv/bin/flightboard-wifi` and needs `After=NetworkManager.service`.
-
-They also need `sudo apt-get install python3-qrcode`.
-
-Imager's Wi-Fi setting didn't stick on this build; the radio was soft-blocked. `flightboard-wifi` runs `nmcli radio wifi on` at start, so Wi-Fi works either way.
+Follow [Photo Frame and paired setup](docs/FRAME.md) for the current HTTPS and Wi-Fi units. The dashboard now runs as the display user. The fallback hotspot uses a temporary WPA password. Replace older units together. Keep the board on a trusted network.
 
 ### 8. Bluetooth Wi-Fi setup (BerryLan)
 

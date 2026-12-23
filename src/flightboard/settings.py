@@ -6,6 +6,7 @@ re-serializing the file, since the standard library can read TOML but not write 
 
 from __future__ import annotations
 
+import tomllib
 import json
 import re
 import urllib.parse
@@ -25,11 +26,25 @@ def _toml_value(v) -> str:
         return repr(v)
     if isinstance(v, (list, tuple)):
         return "[" + ", ".join(_toml_value(x) for x in v) + "]"
-    return json.dumps(str(v))  # a JSON string is a valid TOML basic string
+    return json.dumps(str(v), ensure_ascii=False)  # a JSON string is a valid TOML basic string
 
 
 def update(path: Path, changes: dict[str, dict[str, object]]) -> None:
     """Set [section] key = value for each change, adding keys/sections that are missing."""
+    import fcntl
+    import os
+
+    # The touchscreen and setup server run separately. Lock the parent across the
+    # read and replace, since the config file itself changes inode on every save.
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        _update(path, changes)
+    finally:
+        os.close(directory)
+
+
+def _update(path: Path, changes: dict[str, dict[str, object]]) -> None:
     text = path.read_text()
     for section, values in changes.items():
         m = re.search(rf"^\[{re.escape(section)}\][^\n]*\n", text, re.M)
@@ -42,12 +57,13 @@ def update(path: Path, changes: dict[str, dict[str, object]]) -> None:
         body = text[start:end]
         for key, v in values.items():
             line = f"{key} = {_toml_value(v)}"
-            pat = re.compile(rf"^{re.escape(key)}\s*=\s*(\"[^\"]*\"|[^#\n]*?)(\s*#.*)?$", re.M)
+            pat = re.compile(rf'^{re.escape(key)}[ 	]*=[ 	]*("(?:[^"\\]|\\.)*"|[^#\n]*?)([ 	]*#.*)?$', re.M)
             if pat.search(body):
                 body = pat.sub(lambda mm: line + (mm.group(2) or ""), body, count=1)
             else:
                 body = line + "\n" + body
         text = text[:start] + body + text[end:]
+    tomllib.loads(text)
     _write_safely(path, text)
 
 
