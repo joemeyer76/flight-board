@@ -19,7 +19,7 @@ def test_update_keeps_comments_and_changes_values(tmp_path):
     data = tomllib.loads(p.read_text())
     assert data["location"] == {"lat": 28.1, "lon": -82.2, "label": 'Tampa, "FL"'}
     assert data["filter"]["radius_mi"] == 3.5
-    assert data["filter"]["max_altitude_ft"] == 15000
+    assert data["filter"]["max_altitude_ft"] == 50000
     assert data["quiet_hours"] == {"start": "22:30", "end": "07:00"}
     assert "# only planes within this distance" in p.read_text()
 

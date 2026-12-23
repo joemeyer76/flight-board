@@ -17,7 +17,7 @@ class Location:
 @dataclass(frozen=True)
 class Filter:
     radius_mi: float = 5.0
-    max_altitude_ft: int = 15000
+    max_altitude_ft: int = 50_000
     min_altitude_ft: int = 100
     hold_s: float = 30  # a new nearest plane must stay nearest this long to take over
 

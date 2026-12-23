@@ -8,7 +8,7 @@ lon = -82.4572
 
 [filter]
 radius_mi = 5.0          # only planes within this distance count as "overhead"
-max_altitude_ft = 15000  # ignore high cruise traffic
+max_altitude_ft = 50000  # maximum altitude for flight cards, in feet
 min_altitude_ft = 100    # ignore aircraft on the ground
 hold_s = 30              # a new nearest plane must stay nearest this long to take over
 

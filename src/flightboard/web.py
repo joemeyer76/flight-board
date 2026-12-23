@@ -20,8 +20,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import cloud, dashboard, pair, photos, settings, wifi
+from .config import Filter
 
 log = logging.getLogger(__name__)
+ALTITUDE_LIMITS = range(5_000, 50_001, 5_000)
 
 CONFIG = Path("config.toml")
 BOARD_SERVICE = "flightboard"
@@ -288,6 +290,14 @@ above to see them.</p>
 def page(msg: str | None = None, error: bool = False) -> str:
     c = _cfg()
     loc, flt, qh = c.get("location", {}), c.get("filter", {}), c.get("quiet_hours", {})
+    limit = int(flt.get("max_altitude_ft", Filter().max_altitude_ft))
+    altitude_options = "".join(
+        f'<option value="{feet}"{" selected" if feet == limit else ""}>{feet:,} ft</option>'
+        for feet in ALTITUDE_LIMITS
+    )
+    # Preserve a manually configured ceiling when saving unrelated settings.
+    if limit not in ALTITUDE_LIMITS:
+        altitude_options += f'<option selected disabled>{limit:,} ft (custom)</option>'
     e = html.escape
     appearance = _appearance_section(c.get("appearance", {}), e)
     lcd = c.get("display", {}).get("panel", "lcd_hdmi") == "lcd_hdmi"
@@ -364,6 +374,9 @@ def page(msg: str | None = None, error: bool = False) -> str:
 <form method="post" action="/options">
 <label>Radius (miles)</label>
 <input name="radius" inputmode="decimal" value="{e(str(flt.get("radius_mi", 5.0)))}">
+<label for="max-altitude">Maximum altitude</label>
+<select id="max-altitude" name="max_altitude_ft">{altitude_options}</select>
+<p class="note">Lower the limit for nearby arrivals and departures. Raise it to include cruising flights.</p>
 <div class="row"><div><label>Quiet from</label>
 <input name="quiet_start" type="time" value="{e(str(qh.get("start", "23:00")))}"></div>
 <div><label>Until</label>
@@ -644,6 +657,11 @@ class Handler(BaseHTTPRequestHandler):
             if not 0.5 <= radius <= 50:
                 raise ValueError("Pick a radius between 0.5 and 50 miles.")
             changes: dict[str, dict[str, object]] = {"filter": {"radius_mi": radius}}
+            if "max_altitude_ft" in form:
+                raw = form["max_altitude_ft"]
+                if raw not in {str(feet) for feet in ALTITUDE_LIMITS}:
+                    raise ValueError("Choose an altitude from 5,000 to 50,000 ft in 5,000 ft steps.")
+                changes["filter"]["max_altitude_ft"] = int(raw)
             qs, qe = form.get("quiet_start"), form.get("quiet_end")
             if qs and qe:
                 from .config import _parse_time

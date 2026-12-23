@@ -92,3 +92,23 @@ def test_ufo_route_and_text_size_save_and_preview(board):
     assert web.preview_jpeg({**preview, "ufo_route": "north hangar"}) != web.preview_jpeg(preview)
     assert web.preview_jpeg({**preview, "text_size": "large"}) != web.preview_jpeg(
         {**preview, "text_size": "compact"})
+
+
+def test_overhead_altitude_options(board):
+    import tomllib
+
+    board.setattr(wifi, "hotspot_active", lambda: False)
+    assert 'value="50000" selected>50,000 ft' in web.page()
+    for feet in range(5000, 50001, 5000):
+        form = {"radius": "25", "max_altitude_ft": str(feet)}
+        web.Handler._handle(None, "/options", form)
+        saved = tomllib.loads(web.CONFIG.read_text())["filter"]
+        assert saved == {"radius_mi": 25.0, "max_altitude_ft": feet}
+        assert f'value="{feet}" selected>{feet:,} ft' in web.page()
+    for bad in ("0", "7500", "55000", "bad"):
+        with pytest.raises(ValueError, match="altitude"):
+            web.Handler._handle(None, "/options", {"max_altitude_ft": bad})
+    settings.update(web.CONFIG, {"filter": {"max_altitude_ft": 12500}})
+    assert "12,500 ft (custom)" in web.page()
+    web.Handler._handle(None, "/options", {"radius": "10"})
+    assert tomllib.loads(web.CONFIG.read_text())["filter"]["max_altitude_ft"] == 12500
